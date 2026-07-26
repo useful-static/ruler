@@ -440,7 +440,7 @@ def run(url):
               not c.js("document.getElementById('calSize').hidden") and
               c.js("document.getElementById('calCard').hidden"))
 
-        print("T7d narrow vertical: readouts hidden → band centred, not 2/5")
+        print("T7d narrow vertical: readouts rotate in beside a centred band")
         c.js("localStorage.clear()")
         c.cmd("Emulation.setDeviceMetricsOverride", {
             "width": 420, "height": 900, "deviceScaleFactor": 2, "mobile": True})
@@ -450,11 +450,18 @@ def run(url):
         ngeo = json.loads(c.js(
             "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
             " const i = document.querySelector('.info');"
+            " const ib = i.getBoundingClientRect();"
             " return JSON.stringify({mid: r.left + r.width / 2, vw: innerWidth,"
+            "  right: r.right, infoLeft: ib.left,"
+            "  writing: getComputedStyle(i).writingMode,"
             "  infoShown: getComputedStyle(i).display !== 'none'}); })()"))
-        check("readouts hidden at narrow width", not ngeo["infoShown"], json.dumps(ngeo))
-        check("band centred when readouts are hidden",
-              approx(ngeo["mid"], ngeo["vw"] * 0.5, ngeo["vw"] * 0.02), json.dumps(ngeo))
+        check("readouts rotated in beside the band (not dropped)",
+              ngeo["infoShown"] and ngeo["writing"].startswith("vertical"),
+              json.dumps(ngeo))
+        check("rotated readouts clear the band",
+              ngeo["infoLeft"] >= ngeo["right"], json.dumps(ngeo))
+        check("band centred", approx(ngeo["mid"], ngeo["vw"] * 0.5, ngeo["vw"] * 0.02),
+              json.dumps(ngeo))
         c.cmd("Emulation.clearDeviceMetricsOverride")
         c.js("localStorage.clear()")
         c.nav(url)
@@ -475,22 +482,26 @@ def run(url):
             "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
             " const b = document.getElementById('accBadge').getBoundingClientRect();"
             " const h = document.querySelector('header h1').getBoundingClientRect();"
+            " const btn = document.getElementById('toggleTheme').getBoundingClientRect();"
             " return JSON.stringify({top: r.top, h: r.height, vh: innerHeight,"
-            "  badgeLeft: b.left, rulerRight: r.right, titleRight: h.right,"
-            "  rulerLeft: r.left}); })()"))
+            "  badgeRight: b.right, rulerRight: r.right, titleRight: h.right,"
+            "  btnLeft: btn.left, rulerLeft: r.left}); })()"))
         check("vertical band uses ~full height (wide viewport)",
               vgeo["h"] > vgeo["vh"] * 0.95, json.dumps(vgeo))
-        check("header title clears the band on the left",
-              vgeo["titleRight"] <= vgeo["rulerLeft"], json.dumps(vgeo))
-        check("accuracy badge clears the band on the right",
-              vgeo["badgeLeft"] >= vgeo["rulerRight"], json.dumps(vgeo))
+        check("vertical band is centred",
+              approx(vgeo["rulerLeft"] + (vgeo["rulerRight"] - vgeo["rulerLeft"]) / 2,
+                     c.js("innerWidth") / 2, 4), json.dumps(vgeo))
+        check("header left group clears the band",
+              vgeo["badgeRight"] <= vgeo["rulerLeft"], json.dumps(vgeo))
+        check("header buttons clear the band on the right",
+              vgeo["btnLeft"] >= vgeo["rulerRight"], json.dumps(vgeo))
         geo = json.loads(c.js(
             "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
             " const i = document.querySelector('.info').getBoundingClientRect();"
             " return JSON.stringify({rulerMid: r.left + r.width / 2, rulerRight: r.right,"
             "  infoLeft: i.left, vw: innerWidth}); })()"))
-        check("vertical ruler centred 2/5 from the left",
-              approx(geo["rulerMid"], geo["vw"] * 0.4, geo["vw"] * 0.02), json.dumps(geo))
+        check("vertical ruler centred",
+              approx(geo["rulerMid"], geo["vw"] * 0.5, geo["vw"] * 0.02), json.dumps(geo))
         check("info sits to the RIGHT of the ruler",
               geo["infoLeft"] >= geo["rulerRight"], json.dumps(geo))
         c.js("localStorage.clear()")

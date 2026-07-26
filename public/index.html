@@ -112,10 +112,10 @@
                   inset 0 8px 14px -12px rgba(0,0,0,.35), inset 0 -8px 14px -12px rgba(0,0,0,.35);
     }
 
-    /* ---- vertical mode: ruler runs top→bottom at 2/5 from the left,
-           info to its RIGHT, calibration drawer on the far right ---- */
+    /* ---- vertical mode: ruler runs top→bottom, centred; info to its RIGHT,
+           calibration drawer on the far right ---- */
     body.vmode .ruler-wrap.vertical {
-      position: fixed; top: 0; bottom: 0; left: 40%; transform: translateX(-50%);
+      position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
       z-index: 1; padding: 0; display: flex; align-items: center;
     }
     /* The header floats over the page, so by default start the band below it.
@@ -124,13 +124,14 @@
        below — and the band then runs the full height instead of wasting it. */
     body.vmode .ruler-wrap.vertical { top: 56px; }
     body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 72px); }
-    @media (min-width: 1100px) {
+    @media (min-width: 900px) {
       body.vmode .ruler-wrap.vertical { top: 0; }
       body.vmode .ruler-wrap.vertical canvas#ruler { height: 98dvh; }
-      /* badge moves out of the band's column, into the right-hand group */
-      body.vmode header > button.accuracy { order: 1; }
-      body.vmode header > button:not(.accuracy) { order: 2; }
     }
+    /* vertical header is compact so its two groups clear the centred band:
+       the px/in readout is redundant with the readouts column, and the badge
+       drops its long tail (the full text stays in its tooltip) */
+    body.vmode header .ppi { display: none; }
     body.vmode header {
       position: fixed; inset: 0 0 auto 0; z-index: 5;
       background: transparent; pointer-events: none;   /* keep the ruler's top clickable */
@@ -138,7 +139,7 @@
     body.vmode header h1, body.vmode header .ppi, body.vmode header button { pointer-events: auto; }
     body.vmode .info {
       position: fixed;
-      left: calc(40% + var(--vband, 220px) / 2 + 20px);   /* clear the band, whatever its width */
+      left: calc(50% + var(--vband, 160px) / 2 + 20px);   /* clear the band, whatever its width */
       right: clamp(10px, 2vw, 24px);
       top: 50%; transform: translateY(-50%);
       z-index: 2; flex-direction: column; align-items: flex-start;
@@ -184,10 +185,24 @@
        everything it shows is also in the Calibrate drawer) */
     @media (max-width: 640px) {
       .info > div { white-space: normal; }
-      body.vmode .info { display: none; }
-      /* no readouts beside it, so centre the band rather than leaving room for
-         them at 2/5; start it below the header so the buttons can't cover it */
-      body.vmode .ruler-wrap.vertical { left: 50%; top: 118px; }
+      /* Vertical on a narrow screen: there is no room for horizontal readouts
+         beside the band, so ROTATE them — each line becomes a vertical column
+         in the strip to the band's right, rather than being dropped. */
+      body.vmode .info {
+        writing-mode: vertical-lr;               /* each readout reads top→bottom */
+        left: calc(50% + var(--vband, 160px) / 2 + 10px);
+        right: clamp(4px, 1vw, 10px);
+        gap: 14px; font-size: 12px; flex-wrap: nowrap;
+      }
+      /* values only — the hints/actions would make each column longer than the
+         screen is tall; they stay available in the Calibrate drawer */
+      body.vmode .info .hint, body.vmode .info .act { display: none; }
+      body.vmode .info > div { white-space: nowrap; }
+      body.vmode .info .k { margin-right: 0; margin-bottom: 6px; }
+      /* the drawer covers nearly the whole width here — drop them while it's open */
+      body.vmode.calopen .info { display: none; }
+      /* start the band below the header so the buttons can't cover it */
+      body.vmode .ruler-wrap.vertical { top: 118px; }
       body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 136px); }
     }
 
@@ -526,7 +541,9 @@
         acc.title = "Display identified — the scale uses its known panel size. Calibrate to fine-tune.";
       } else {
         acc.className = "accuracy warn";
-        acc.textContent = "⚠ not calibrated — sizes may be off ±10%";
+        // vertical mode keeps the header narrow so it clears the centred band
+        acc.textContent = document.body.classList.contains("vmode")
+          ? "⚠ not calibrated" : "⚠ not calibrated — sizes may be off ±10%";
         acc.title = "The browser can't read your display's physical size. Tap to calibrate.";
       }
     }
@@ -982,6 +999,23 @@
     pickMethod(true);      // panel opens straight into the display-size flow
     syncCalUI();
     draw();
+
+    // outerWidth can still be 0 while the document is parsing, which makes the
+    // zoom factor unreadable — the estimate then falls back to raw dpr and a
+    // zoomed load reads dpr× too large. Re-estimate once the window has
+    // settled; a user calibration is never touched.
+    function reEstimate() {
+      if (localStorage.getItem(LS_KEY) != null) return;
+      let changed = false;
+      const p = estimateDevPpi();
+      if (Math.abs(p - devPpi) > 0.5) { devPpi = clampDevPpi(p); refreshPpi(); changed = true; }
+      if (!calRes.user) {
+        const r = estimateRes();
+        if (r.w !== calRes.w || r.h !== calRes.h) { calRes = r; changed = true; }
+      }
+      if (changed) { syncCalUI(); draw(); }
+    }
+    window.addEventListener("load", () => requestAnimationFrame(reEstimate));
 
     // Known device (UA-CH model hint) → exact density from its panel diagonal.
     // Runs async after first paint; never overrides a user calibration.
