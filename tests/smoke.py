@@ -413,6 +413,33 @@ def run(url):
         c.js("localStorage.clear()")
         c.nav(url)
 
+        print("T7b theme toggle cycles auto→light→dark and persists")
+        c.js("localStorage.clear()")
+        c.nav(url)
+        check("starts on auto (no data-theme attr)",
+              c.dbg()["theme"] == "auto" and
+              c.js("document.documentElement.getAttribute('data-theme')") is None)
+        c.js("document.getElementById('toggleTheme').click()")
+        check("light forced regardless of OS preference",
+              c.js("document.documentElement.getAttribute('data-theme')") == "light" and
+              c.js("getComputedStyle(document.body).backgroundColor") == "rgb(244, 245, 247)")
+        c.js("document.getElementById('toggleTheme').click()")
+        check("dark forced",
+              c.js("document.documentElement.getAttribute('data-theme')") == "dark" and
+              c.js("getComputedStyle(document.body).backgroundColor") == "rgb(15, 17, 21)")
+        c.nav(url)
+        check("theme persists across reload", c.dbg()["theme"] == "dark")
+        c.js("document.getElementById('toggleTheme').click()")   # back to auto
+        check("cycles back to auto", c.dbg()["theme"] == "auto")
+
+        print("T7c calibrate opens straight into the display-size flow")
+        c.js("localStorage.clear()")
+        c.nav(url)
+        c.js("document.getElementById('toggleCal').click()")
+        check("size flow visible without a second click",
+              not c.js("document.getElementById('calSize').hidden") and
+              c.js("document.getElementById('calCard').hidden"))
+
         print("T8 orientation")
         c.js("localStorage.clear()")
         c.nav(url)
@@ -425,6 +452,15 @@ def run(url):
         check("vertical band thickness == 220·k",
               approx(t7["bandCss"]["w"], round(220 * t7["ppi"] / 96), 2),
               str(t7["bandCss"]))
+        geo = json.loads(c.js(
+            "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
+            " const i = document.querySelector('.info').getBoundingClientRect();"
+            " return JSON.stringify({rulerMid: r.left + r.width / 2, rulerRight: r.right,"
+            "  infoLeft: i.left, vw: innerWidth}); })()"))
+        check("vertical ruler centred 2/5 from the left",
+              approx(geo["rulerMid"], geo["vw"] * 0.4, geo["vw"] * 0.02), json.dumps(geo))
+        check("info sits to the RIGHT of the ruler",
+              geo["infoLeft"] >= geo["rulerRight"], json.dumps(geo))
         c.js("localStorage.clear()")
     finally:
         proc.terminate()

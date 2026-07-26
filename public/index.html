@@ -7,7 +7,12 @@
   <meta name="description" content="A free on-screen ruler in centimeters and inches. Calibrate once against a credit card for a physically accurate measurement on any display.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%8F%3C/text%3E%3C/svg%3E">
   <style>
+    /* Dark is the base; light applies when the OS asks for it (auto, i.e. no
+       data-theme attribute) or when the user explicitly picks it. The light
+       block is duplicated rather than using light-dark(), which is too new to
+       rely on — an unsupported value would drop the colours entirely. */
     :root {
+      color-scheme: dark;
       --bg: #0f1115;
       --fg: #e7e9ee;
       --muted: #9aa2b1;
@@ -19,13 +24,22 @@
       --ruler-edge: #d8cfa8;
     }
     @media (prefers-color-scheme: light) {
-      :root {
+      :root:not([data-theme]) {
+        color-scheme: light;
         --bg: #f4f5f7;
         --fg: #1a1d24;
         --muted: #5b616e;
         --panel: #ffffff;
         --border: #e2e5ea;
       }
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f5f7;
+      --fg: #1a1d24;
+      --muted: #5b616e;
+      --panel: #ffffff;
+      --border: #e2e5ea;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; }
@@ -98,24 +112,31 @@
                   inset 0 8px 14px -12px rgba(0,0,0,.35), inset 0 -8px 14px -12px rgba(0,0,0,.35);
     }
 
-    /* ---- vertical mode: ruler runs top→bottom; info left, calibration right ---- */
+    /* ---- vertical mode: ruler runs top→bottom at 2/5 from the left,
+           info to its RIGHT, calibration drawer on the far right ---- */
     body.vmode .ruler-wrap.vertical {
-      position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+      position: fixed; top: 0; bottom: 0; left: 40%; transform: translateX(-50%);
       z-index: 1; padding: 0; display: flex; align-items: center;
     }
-    body.vmode .ruler-wrap.vertical canvas#ruler { height: 95dvh; }
+    /* start below the floating header so its buttons/badge can't cover the scale */
+    body.vmode .ruler-wrap.vertical { top: 56px; }
+    body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 72px); }
     body.vmode header {
       position: fixed; inset: 0 0 auto 0; z-index: 5;
       background: transparent; pointer-events: none;   /* keep the ruler's top clickable */
     }
     body.vmode header h1, body.vmode header .ppi, body.vmode header button { pointer-events: auto; }
     body.vmode .info {
-      position: fixed; left: clamp(10px, 2vw, 24px);
-      right: calc(50% + var(--vband, 220px) / 2 + 16px);   /* clear the band, whatever its width */
+      position: fixed;
+      left: calc(40% + var(--vband, 220px) / 2 + 20px);   /* clear the band, whatever its width */
+      right: clamp(10px, 2vw, 24px);
       top: 50%; transform: translateY(-50%);
       z-index: 2; flex-direction: column; align-items: flex-start;
       justify-content: center; gap: 12px;
     }
+    /* keep the readouts clear of the calibration drawer while it's open
+       (--drawer is its live width, set by syncCalUI) */
+    body.vmode.calopen .info { right: calc(var(--drawer, 380px) + 16px); }
     body.vmode .info > div { white-space: normal; }
     body.vmode .panel {
       position: fixed; top: 0; right: 0; bottom: 0; margin: 0; z-index: 4;
@@ -212,6 +233,7 @@
     <span class="ppi" id="ppiReadout"></span>
     <button class="accuracy" id="accBadge" hidden></button>
     <span class="spacer"></span>
+    <button id="toggleTheme">🌗 Auto</button>
     <button id="toggleOrient">Vertical</button>
     <button id="toggleCal">Calibrate</button>
   </header>
@@ -344,6 +366,7 @@
       return null;
     }
     const LS_ORIENT = "ruler.orient.v1";
+    const LS_THEME = "ruler.theme.v1";     // auto | light | dark (user choice)
 
     const canvas   = document.getElementById("ruler");
     const ctx      = canvas.getContext("2d");
@@ -710,6 +733,25 @@
       draw();
     }
 
+    // ---- theme: auto (follow the OS) → light → dark ----
+    const THEMES = ["auto", "light", "dark"];
+    const THEME_LABEL = { auto: "🌗 Auto", light: "☀️ Light", dark: "🌙 Dark" };
+    const themeBtn = document.getElementById("toggleTheme");
+    let theme = localStorage.getItem(LS_THEME);
+    if (!THEMES.includes(theme)) theme = "auto";
+    function applyTheme() {
+      // auto = no attribute, so the prefers-color-scheme media query governs
+      if (theme === "auto") document.documentElement.removeAttribute("data-theme");
+      else document.documentElement.setAttribute("data-theme", theme);
+      themeBtn.textContent = THEME_LABEL[theme];
+      draw();                                  // canvas ink/accent come from CSS vars
+    }
+    themeBtn.addEventListener("click", () => {
+      theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+      localStorage.setItem(LS_THEME, theme);   // an explicit user choice
+      applyTheme();
+    });
+
     // ---- calibration UI ----
     // The slider and readout work in DEVICE px (zoom-invariant, like devPpi);
     // only the card's on-screen CSS size divides by the current dpr, so the
@@ -721,10 +763,16 @@
       cardVis.style.width = cssPx.toFixed(1) + "px";
       cardVis.style.height = (cssPx / (85.60 / 53.98)).toFixed(1) + "px";
       calVal.textContent = `card ${devPx}px → ${Math.round(devPpi)} DPI`;
-      // vertical drawer: widen to fit the (growing) card so dragging can't clip it
-      panel.style.width = document.body.classList.contains("vmode")
-        ? Math.min(Math.max(Math.ceil(cssPx) + 84, 340), Math.round(innerWidth * 0.92)) + "px"
-        : "";
+      // vertical drawer: widen to fit the (growing) card so dragging can't clip it.
+      // Publish the width so the info column can keep clear of it (--drawer).
+      if (document.body.classList.contains("vmode")) {
+        const w = Math.min(Math.max(Math.ceil(cssPx) + 84, 340), Math.round(innerWidth * 0.92));
+        panel.style.width = w + "px";
+        document.body.style.setProperty("--drawer", w + "px");
+      } else {
+        panel.style.width = "";
+        document.body.style.removeProperty("--drawer");
+      }
     }
 
     // ---- click a readout value to set it (calibrate by monitor spec) ----
@@ -885,14 +933,16 @@
         document.getElementById("ckReal").value = "";
       }
     });
-    toggle.addEventListener("click", () => {
-      panel.hidden = !panel.hidden;
-      if (!panel.hidden) { syncCalUI(); syncDiagInput(); panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
-    });
-    document.getElementById("accBadge").addEventListener("click", () => {
-      panel.hidden = false;
-      syncCalUI(); syncDiagInput(); panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
+    function openPanel(show) {
+      panel.hidden = !show;
+      document.body.classList.toggle("calopen", show);   // vertical: info clears the drawer
+      if (show) {
+        syncCalUI(); syncDiagInput();
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+    toggle.addEventListener("click", () => openPanel(panel.hidden));
+    document.getElementById("accBadge").addEventListener("click", () => openPanel(true));
     orientBtn.addEventListener("click", toggleOrientation);
     canvas.addEventListener("click", toggleOrientation);   // click the ruler to rotate
 
@@ -914,7 +964,9 @@
       else if (mq.addListener) mq.addListener(fire);
     })();
 
+    applyTheme();
     applyOrientation();
+    pickMethod(true);      // panel opens straight into the display-size flow
     syncCalUI();
     draw();
 
@@ -932,7 +984,7 @@
     // ---- test hook (read-only) — used by tests/smoke.py ----
     window.RULER_DEBUG = () => ({
       devPpi, ppi, dpr: dprNow(), defaultPpi: DEFAULT_PPI,
-      calRes: { ...calRes }, orientation, knownDiag, knownModel,
+      calRes: { ...calRes }, orientation, theme, knownDiag, knownModel,
       calibrated: localStorage.getItem(LS_KEY) != null,
       bandCss: { w: canvas.clientWidth, h: canvas.clientHeight },
       bandDev: { w: Math.round(canvas.clientWidth * dprNow()),
