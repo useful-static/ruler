@@ -104,7 +104,7 @@
       background: transparent; border: none; box-shadow: none;
     }
     .ruler-wrap.vertical canvas#ruler {
-      width: 220px; height: 72vh;
+      width: 160px; height: 72vh;
       background: var(--ruler-face);
       border: 1px solid var(--ruler-edge);
       border-radius: 16px;
@@ -118,9 +118,19 @@
       position: fixed; top: 0; bottom: 0; left: 40%; transform: translateX(-50%);
       z-index: 1; padding: 0; display: flex; align-items: center;
     }
-    /* start below the floating header so its buttons/badge can't cover the scale */
+    /* The header floats over the page, so by default start the band below it.
+       On a wide viewport there is room for the header to sit BESIDE the band
+       (title left of it, badge + buttons right of it) — see the min-width rule
+       below — and the band then runs the full height instead of wasting it. */
     body.vmode .ruler-wrap.vertical { top: 56px; }
     body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 72px); }
+    @media (min-width: 1100px) {
+      body.vmode .ruler-wrap.vertical { top: 0; }
+      body.vmode .ruler-wrap.vertical canvas#ruler { height: 98dvh; }
+      /* badge moves out of the band's column, into the right-hand group */
+      body.vmode header > button.accuracy { order: 1; }
+      body.vmode header > button:not(.accuracy) { order: 2; }
+    }
     body.vmode header {
       position: fixed; inset: 0 0 auto 0; z-index: 5;
       background: transparent; pointer-events: none;   /* keep the ruler's top clickable */
@@ -603,8 +613,10 @@
         k = d / 160;
         canvas.style.height = Math.round(d) + "px"; canvas.style.width = "";
       } else {
-        const d = Math.min(220 * k, doc.clientWidth * 0.50);
-        k = d / 220;
+        // same 160 base as horizontal: both scales' ticks + numbers fit, and a
+        // narrow band leaves the page room beside it
+        const d = Math.min(160 * k, doc.clientWidth * 0.50);
+        k = d / 160;
         canvas.style.width = Math.round(d) + "px"; canvas.style.height = "";
         document.body.style.setProperty("--vband", Math.round(d) + "px");
       }

@@ -449,9 +449,22 @@ def run(url):
         check("canvas click rotates", t7["orientation"] == "vertical")
         check("orientation persists",
               c.js("localStorage.getItem('ruler.orient.v1')") == "vertical")
-        check("vertical band thickness == 220·k",
-              approx(t7["bandCss"]["w"], round(220 * t7["ppi"] / 96), 2),
+        check("vertical band thickness == 160·k",
+              approx(t7["bandCss"]["w"], round(160 * t7["ppi"] / 96), 2),
               str(t7["bandCss"]))
+        vgeo = json.loads(c.js(
+            "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
+            " const b = document.getElementById('accBadge').getBoundingClientRect();"
+            " const h = document.querySelector('header h1').getBoundingClientRect();"
+            " return JSON.stringify({top: r.top, h: r.height, vh: innerHeight,"
+            "  badgeLeft: b.left, rulerRight: r.right, titleRight: h.right,"
+            "  rulerLeft: r.left}); })()"))
+        check("vertical band uses ~full height (wide viewport)",
+              vgeo["h"] > vgeo["vh"] * 0.95, json.dumps(vgeo))
+        check("header title clears the band on the left",
+              vgeo["titleRight"] <= vgeo["rulerLeft"], json.dumps(vgeo))
+        check("accuracy badge clears the band on the right",
+              vgeo["badgeLeft"] >= vgeo["rulerRight"], json.dumps(vgeo))
         geo = json.loads(c.js(
             "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
             " const i = document.querySelector('.info').getBoundingClientRect();"
