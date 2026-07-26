@@ -200,10 +200,9 @@ def run(url):
               c.js("Object.keys(localStorage).filter(k =>"
                    " k.startsWith('ruler.') && k !== 'ruler.schema').length") == 0)
         check("number labels drawn", label_ink(c) > 100)
-        check("uncalibrated warning badge shown",
-              "not calibrated" in c.js(
-                  "document.getElementById('accBadge').textContent") and
-              not c.js("document.getElementById('accBadge').hidden"))
+        check("calibrate button warns while uncalibrated",
+              "Calibrate" in c.js("document.getElementById('toggleCal').textContent")
+              and "warn" in c.js("document.getElementById('toggleCal').className"))
 
         print("T2 zoom to 500% after load (dynamic tracking)")
         c.zoom(5, 320, 180)
@@ -264,9 +263,9 @@ def run(url):
         check("slider calibrates (600 dev px card)",
               approx(t6["devPpi"], 600 / 3.3701, 1) and t6["calibrated"],
               str(t6["devPpi"]))
-        check("badge flips to calibrated",
-              "calibrated" in c.js("document.getElementById('accBadge').textContent")
-              and "not" not in c.js("document.getElementById('accBadge').textContent"))
+        check("calibrate button turns green when calibrated",
+              c.js("document.getElementById('toggleCal').textContent") == "✓ Calibrated"
+              and "ok" in c.js("document.getElementById('toggleCal').className"))
         c.js("document.querySelector('#infoSize .act').click()")
         t6b = c.dbg()
         check("↺ reset restores the estimate",
@@ -389,8 +388,8 @@ def run(url):
               approx(t6g["devPpi"], exp2, 2), f'{t6g["devPpi"]} vs {exp2:.0f}')
         check("detection surfaced in readout",
               "SM-X906B" in c.js("document.getElementById('infoSize').textContent"))
-        check("badge shows matched device",
-              "SM-X906B" in c.js("document.getElementById('accBadge').textContent"))
+        check("calibrate button shows the matched device",
+              "SM-X906B" in c.js("document.getElementById('toggleCal').textContent"))
         c.cmd("Emulation.clearDeviceMetricsOverride")
         c.cmd("Emulation.setTouchEmulationEnabled",
               {"enabled": False, "maxTouchPoints": 1})
@@ -480,7 +479,7 @@ def run(url):
               str(t7["bandCss"]))
         vgeo = json.loads(c.js(
             "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
-            " const b = document.getElementById('accBadge').getBoundingClientRect();"
+            " const b = document.getElementById('toggleCal').getBoundingClientRect();"
             " const h = document.querySelector('header h1').getBoundingClientRect();"
             " const btn = document.getElementById('toggleTheme').getBoundingClientRect();"
             " return JSON.stringify({top: r.top, h: r.height, vh: innerHeight,"
@@ -491,8 +490,8 @@ def run(url):
         check("vertical band is centred",
               approx(vgeo["rulerLeft"] + (vgeo["rulerRight"] - vgeo["rulerLeft"]) / 2,
                      c.js("innerWidth") / 2, 4), json.dumps(vgeo))
-        check("header left group clears the band",
-              vgeo["badgeRight"] <= vgeo["rulerLeft"], json.dumps(vgeo))
+        check("header title clears the band on the left",
+              vgeo["titleRight"] <= vgeo["rulerLeft"], json.dumps(vgeo))
         check("header buttons clear the band on the right",
               vgeo["btnLeft"] >= vgeo["rulerRight"], json.dumps(vgeo))
         geo = json.loads(c.js(

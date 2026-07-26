@@ -57,7 +57,6 @@
       padding: 16px clamp(12px, 4vw, 28px) 10px;
     }
     header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .2px; }
-    header .ppi { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     header .spacer { flex: 1 1 auto; }
     button {
       font: inherit; color: var(--fg); background: var(--panel);
@@ -128,15 +127,13 @@
       body.vmode .ruler-wrap.vertical { top: 0; }
       body.vmode .ruler-wrap.vertical canvas#ruler { height: 98dvh; }
     }
-    /* vertical header is compact so its two groups clear the centred band:
-       the px/in readout is redundant with the readouts column, and the badge
-       drops its long tail (the full text stays in its tooltip) */
-    body.vmode header .ppi { display: none; }
+    /* the vertical header's badge drops its long tail (kept in the tooltip)
+       so both groups clear the centred band — see updateInfo() */
     body.vmode header {
       position: fixed; inset: 0 0 auto 0; z-index: 5;
       background: transparent; pointer-events: none;   /* keep the ruler's top clickable */
     }
-    body.vmode header h1, body.vmode header .ppi, body.vmode header button { pointer-events: auto; }
+    body.vmode header h1, body.vmode header button { pointer-events: auto; }
     body.vmode .info {
       position: fixed;
       left: calc(50% + var(--vband, 160px) / 2 + 20px);   /* clear the band, whatever its width */
@@ -256,12 +253,11 @@
 <body>
   <header>
     <h1>📏 Ruler</h1>
-    <span class="ppi" id="ppiReadout"></span>
-    <button class="accuracy" id="accBadge" hidden></button>
     <span class="spacer"></span>
     <button id="toggleTheme">🌗 Auto</button>
     <button id="toggleOrient">Vertical</button>
-    <button id="toggleCal">Calibrate</button>
+    <!-- one button: opens calibration AND shows the accuracy state -->
+    <button class="accuracy" id="toggleCal">Calibrate</button>
   </header>
 
   <main class="stage">
@@ -397,7 +393,6 @@
     const canvas   = document.getElementById("ruler");
     const ctx      = canvas.getContext("2d");
     const wrap     = document.getElementById("rulerWrap");
-    const ppiOut   = document.getElementById("ppiReadout");
     const panel    = document.getElementById("calPanel");
     const toggle   = document.getElementById("toggleCal");
     const orientBtn = document.getElementById("toggleOrient");
@@ -528,22 +523,23 @@
                        : ` <span class="hint">auto-estimate · click to set or calibrate</span>`)
         + ` · <span class="act" title="Discard the calibration and go back to the device-class auto-estimate">↺ reset</span>`;
 
-      // accuracy badge: prominent when the scale is an unverified estimate
-      const acc = document.getElementById("accBadge");
-      acc.hidden = false;
+      // The Calibrate button doubles as the accuracy indicator: green once
+      // calibrated, loud red while the scale is an unverified estimate.
+      const acc = toggle;
+      const narrow = document.body.classList.contains("vmode");
       if (calibrated) {
         acc.className = "accuracy ok";
-        acc.textContent = "✓ calibrated";
-        acc.title = "You calibrated this display — the scale is exact.";
+        acc.textContent = "✓ Calibrated";
+        acc.title = "You calibrated this display — the scale is exact. Click to change it.";
       } else if (knownDiag) {
         acc.className = "accuracy matched";
         acc.textContent = `✓ ${knownModel} (${knownDiag}″)`;
-        acc.title = "Display identified — the scale uses its known panel size. Calibrate to fine-tune.";
+        acc.title = "Display identified — the scale uses its known panel size. Click to fine-tune.";
       } else {
         acc.className = "accuracy warn";
         // vertical mode keeps the header narrow so it clears the centred band
-        acc.textContent = document.body.classList.contains("vmode")
-          ? "⚠ not calibrated" : "⚠ not calibrated — sizes may be off ±10%";
+        acc.textContent = narrow
+          ? "⚠ Calibrate" : "⚠ Calibrate — sizes may be off ±10%";
         acc.title = "The browser can't read your display's physical size. Tap to calibrate.";
       }
     }
@@ -744,7 +740,6 @@
         ctx.textAlign = "left";  label("in", depth / 2 + 6 * k, 10 * k);
       }
 
-      ppiOut.textContent = `${Math.round(ppi)} px/in · ${pxPerMm.toFixed(2)} px/mm`;
       updateInfo();
     }
 
@@ -972,7 +967,6 @@
       }
     }
     toggle.addEventListener("click", () => openPanel(panel.hidden));
-    document.getElementById("accBadge").addEventListener("click", () => openPanel(true));
     orientBtn.addEventListener("click", toggleOrientation);
     canvas.addEventListener("click", toggleOrientation);   // click the ruler to rotate
 
