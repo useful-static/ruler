@@ -185,8 +185,9 @@
     @media (max-width: 640px) {
       .info > div { white-space: normal; }
       body.vmode .info { display: none; }
-      /* start the band below the header so the buttons can't cover the scale */
-      body.vmode .ruler-wrap.vertical { top: 118px; }
+      /* no readouts beside it, so centre the band rather than leaving room for
+         them at 2/5; start it below the header so the buttons can't cover it */
+      body.vmode .ruler-wrap.vertical { left: 50%; top: 118px; }
       body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 136px); }
     }
 

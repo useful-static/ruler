@@ -440,6 +440,25 @@ def run(url):
               not c.js("document.getElementById('calSize').hidden") and
               c.js("document.getElementById('calCard').hidden"))
 
+        print("T7d narrow vertical: readouts hidden → band centred, not 2/5")
+        c.js("localStorage.clear()")
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 420, "height": 900, "deviceScaleFactor": 2, "mobile": True})
+        c.nav(url)
+        c.js("document.getElementById('ruler').click()")
+        time.sleep(0.6)
+        ngeo = json.loads(c.js(
+            "(() => { const r = document.getElementById('ruler').getBoundingClientRect();"
+            " const i = document.querySelector('.info');"
+            " return JSON.stringify({mid: r.left + r.width / 2, vw: innerWidth,"
+            "  infoShown: getComputedStyle(i).display !== 'none'}); })()"))
+        check("readouts hidden at narrow width", not ngeo["infoShown"], json.dumps(ngeo))
+        check("band centred when readouts are hidden",
+              approx(ngeo["mid"], ngeo["vw"] * 0.5, ngeo["vw"] * 0.02), json.dumps(ngeo))
+        c.cmd("Emulation.clearDeviceMetricsOverride")
+        c.js("localStorage.clear()")
+        c.nav(url)
+
         print("T8 orientation")
         c.js("localStorage.clear()")
         c.nav(url)
