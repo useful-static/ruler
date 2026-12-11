@@ -2,7 +2,9 @@
 
 A free, single-page **on-screen ruler** in centimetres and inches.
 
-- One static file (`public/index.html`) — no build step, no dependencies.
+- Static files in `public/` (`index.html` plus the vendored family chrome
+  `theme.css` / `switcher.css` / `switcher.js` from `useful-static/theme`) — no build
+  step, no external dependencies.
 - Draws mm/inch ticks on a crisp `<canvas>` (device-pixel-ratio aware).
 - **Calibration:** a screen only knows its *resolution*, not its physical size, so
   browsers assume a fixed 96 px/inch. Match the on-screen card to a real bank/ID card
