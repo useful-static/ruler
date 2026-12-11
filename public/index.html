@@ -177,6 +177,10 @@
     }
 
     /* ---- detected-display info readout ---- */
+    .lede {
+      margin: 0 auto 10px; text-align: center; color: var(--muted);
+      font-size: 14px; line-height: 1.45; max-width: 40em; padding: 0 12px;
+    }
     .info {
       display: flex; flex-wrap: wrap; justify-content: center;
       gap: 6px clamp(16px, 4vw, 36px);
@@ -288,6 +292,7 @@
     <div class="ruler-wrap" id="rulerWrap" title="Click the ruler to rotate">
       <canvas id="ruler"></canvas>
     </div>
+    <p class="lede">An on-screen ruler in centimeters and inches. Calibrate once against a credit card and the marks are true size on this display. Nothing is uploaded.</p>
     <section class="info" aria-label="Detected display">
       <div><span class="k">Display size</span><span class="v" id="infoSize">—</span></div>
       <div><span class="k">Resolution</span><span class="v" id="infoRes">—</span></div>

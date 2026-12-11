@@ -1,0 +1,22 @@
+# ruler.free
+
+> A free on-screen ruler in centimeters and inches. It runs in the browser. Calibrate once against a credit card (ISO 7810) and the marks are true size on that display. Nothing is uploaded. There is no account.
+
+The same page is also at https://ruler.best/ and https://ruler.known.name/.
+
+## How to use it
+
+1. Open https://ruler.free/.
+2. Press Calibrate and match the on-screen card to a real credit card, or set the display's pixels per inch.
+3. Read centimeters or inches off the ruler. Vertical turns the ruler on its side.
+4. The calibration is kept in this browser.
+
+## Questions
+
+- How do I measure something on my screen in real centimeters? Open https://ruler.free/, calibrate once against a credit card, and read the ruler. The marks stay the same physical size when the browser zoom changes.
+- Does the ruler upload a photo of my screen? No. Calibration and the reading stay on the device.
+- Is it free? Yes. No account and no ads.
+
+## Source
+
+- [Source code](https://github.com/useful-static/ruler)
