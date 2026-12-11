@@ -321,11 +321,12 @@
 
       <div id="calSize" hidden>
         <p>Your display's diagonal is printed on its box or in the model name
-           (e.g. a 24″ monitor, a 14.6″ tablet). One number calibrates exactly.</p>
+           (e.g. a 24″ monitor, a 14.6″ tablet). Inches is the default. Switch the
+           unit to centimetres if the number you have is in centimetres.</p>
         <div class="controls crosscheck">
           <span class="val">Display size:</span>
-          <input id="diagIn" class="editin" size="5" inputmode="decimal">
-          <select id="diagUnit" class="editin"><option>in</option><option>cm</option></select>
+          <input id="diagIn" class="editin" size="5" inputmode="decimal" title="The display's diagonal. Inches unless you switch the unit to centimetres.">
+          <select id="diagUnit" class="editin" title="Unit of the diagonal. Inches is the default. Centimetres is the other choice."><option value="in" selected>in</option><option value="cm">cm</option></select>
           <span class="val">diagonal</span>
           <button class="primary" id="diagApply">Set</button>
         </div>
