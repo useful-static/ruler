@@ -17,7 +17,7 @@ The same page is also at https://ruler.best/ and https://ruler.known.name/.
 - Vertical turns the ruler on its side. Clicking the ruler rotates it too.
 - Calibrate by matching an on-screen card to a real bank card, ISO 7810 ID-1, 85.60 × 53.98 mm.
 - Or set the display's diagonal size in inches, or its pixels per inch.
-- Reset back to the automatic estimate, or correct one reading.
+- Reset back to the automatic estimate. Correct rescales the marks so an on-screen mark matches a real ruler: type what the on-screen mark reads and what the real ruler says it measures, then press Correct. The calibration is saved.
 - The calibration is kept in this browser. Browser zoom does not change the physical size of the marks.
 - Light, dark or auto theme. No account and no ads.
 
