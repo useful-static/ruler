@@ -21,6 +21,10 @@ The same page is also at https://ruler.best/ and https://ruler.known.name/.
 - The calibration is kept in this browser. Browser zoom does not change the physical size of the marks.
 - Light, dark or auto theme. No account and no ads.
 
+## Help
+
+- [How do I measure real centimeters on a screen?](https://ruler.free/help/)
+
 ## Questions
 
 - How do I measure something on my screen in real centimeters? Open https://ruler.free/, calibrate once against a credit card, and read the ruler. The marks stay the same physical size when the browser zoom changes.
