@@ -23,6 +23,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%8F%3C/text%3E%3C/svg%3E">
   <!-- the family's shared chrome (useful-static/theme, vendored): tokens + site switcher -->
   <link rel="stylesheet" href="theme.css">
+  <script src="theme.js" data-key="ruler.theme.v1"></script>
   <link rel="stylesheet" href="switcher.css">
   <script src="switcher.js"></script>
   <style>
@@ -72,12 +73,15 @@
       display: flex; flex-direction: column;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
-    header {
-      display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
-      padding: 16px clamp(12px, 4vw, 28px) 10px;
+    /* the bar is the family's (.us-bar in theme.css); its controls fold to
+       their symbols on a phone so the row and the global group stay one line */
+    #tb .ico { display: none; }
+    #tb .accuracy .ico { display: inline; }
+    @media (max-width: 480px) {
+      #tb .ico { display: inline; }
+      #tb .lbl { display: none; }
+      #tb button { min-width: 40px; padding-left: 8px; padding-right: 8px; }
     }
-    header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .2px; }
-    header .spacer { flex: 1 1 auto; }
     button {
       font: inherit; color: var(--fg); background: var(--panel);
       border: 1px solid var(--border); border-radius: 8px;
@@ -153,9 +157,10 @@
        so both groups clear the centred band — see updateInfo() */
     body.vmode header {
       position: fixed; inset: 0 0 auto 0; z-index: 5;
-      background: transparent; pointer-events: none;   /* keep the ruler's top clickable */
+      background: transparent; border-bottom-color: transparent;
+      pointer-events: none;   /* keep the ruler's top clickable */
     }
-    body.vmode header h1, body.vmode header button { pointer-events: auto; }
+    body.vmode header :is(h1, button, a) { pointer-events: auto; }
     body.vmode .info {
       position: fixed;
       left: calc(50% + var(--vband, 160px) / 2 + 20px);   /* clear the band, whatever its width */
@@ -224,9 +229,6 @@
       body.vmode .info .k { margin-right: 0; margin-bottom: 6px; }
       /* the drawer covers nearly the whole width here — drop them while it's open */
       body.vmode.calopen .info { display: none; }
-      /* start the band below the header so the buttons can't cover it */
-      body.vmode .ruler-wrap.vertical { top: 118px; }
-      body.vmode .ruler-wrap.vertical canvas#ruler { height: calc(100dvh - 136px); }
     }
 
     /* ---- calibration panel ---- */
@@ -278,14 +280,19 @@
   </style>
 </head>
 <body>
-  <header>
-    <span id="siteswitch"></span>
-    <h1 class="sr-only">Ruler — on-screen ruler in cm &amp; inches</h1>
-    <span class="spacer"></span>
-    <button id="toggleTheme">🌗 Auto</button>
-    <button id="toggleOrient">Vertical</button>
-    <!-- one button: opens calibration AND shows the accuracy state -->
-    <button class="accuracy" id="toggleCal">Calibrate</button>
+  <header class="us-bar">
+    <div id="tb" class="us-tb">
+      <span id="siteswitch"></span>
+      <h1 class="sr-only">Ruler — on-screen ruler in cm &amp; inches</h1>
+      <button id="toggleOrient" aria-label="Vertical"><span class="ico" aria-hidden="true">⇅</span><span class="lbl">Vertical</span></button>
+      <!-- one button: opens calibration AND shows the accuracy state -->
+      <button class="accuracy" id="toggleCal">Calibrate</button>
+    </div>
+    <!-- the family's global group: theme · ? · full screen (theme.js) -->
+    <div id="hdend" data-us-globals>
+      <button id="toggleTheme" data-us="theme"></button>
+      <button id="helpbtn" data-us="help" aria-expanded="false" aria-controls="helpPanel" aria-label="Help" title="How to use the ruler">?</button>
+    </div>
   </header>
 
   <main class="stage">
@@ -362,6 +369,19 @@
     </div>
   </section>
 
+  <section class="panel" id="helpPanel" hidden aria-labelledby="helpTitle">
+    <div class="card-box">
+      <h2 id="helpTitle">How to use the ruler</h2>
+      <p><strong>Calibrate</strong> once: enter your display's diagonal, or hold a bank card
+         against the screen and match it. The badge turns green when the marks are true size.</p>
+      <p><strong>Rotate</strong> with the ⇅ button, or click the ruler itself.</p>
+      <p><strong>Fine-tune</strong> against a real ruler from the Calibrate panel.</p>
+      <p>Everything runs in this browser; nothing is uploaded or tracked.
+         <a href="https://github.com/useful-static/ruler">Source on GitHub</a> ·
+         <a href="https://known.name/">More free tools</a></p>
+    </div>
+  </section>
+
   <script>
   (() => {
     "use strict";
@@ -420,7 +440,7 @@
       return null;
     }
     const LS_ORIENT = "ruler.orient.v1";
-    const LS_THEME = "ruler.theme.v1";     // auto | light | dark (user choice)
+    // ruler.theme.v1 (auto | light | dark) is theme.js's key: <script data-key>
 
     const canvas   = document.getElementById("ruler");
     const ctx      = canvas.getContext("2d");
@@ -559,19 +579,27 @@
       // calibrated, loud red while the scale is an unverified estimate.
       const acc = toggle;
       const narrow = document.body.classList.contains("vmode");
+      // the symbol and the words apart: a phone's bar shows the symbol alone
+      // (CSS), the words stay the button's name
+      const badge = (sym, words) => {
+        acc.replaceChildren();
+        const i = document.createElement("span"); i.className = "ico"; i.setAttribute("aria-hidden", "true"); i.textContent = sym;
+        const l = document.createElement("span"); l.className = "lbl"; l.textContent = " " + words;
+        acc.append(i, l);
+        acc.setAttribute("aria-label", words);
+      };
       if (calibrated) {
         acc.className = "accuracy ok";
-        acc.textContent = "✓ Calibrated";
+        badge("✓", "Calibrated");
         acc.title = "You calibrated this display — the scale is exact. Click to change it.";
       } else if (knownDiag) {
         acc.className = "accuracy matched";
-        acc.textContent = `✓ ${knownModel} (${knownDiag}″)`;
+        badge("✓", `${knownModel} (${knownDiag}″)`);
         acc.title = "Display identified — the scale uses its known panel size. Click to fine-tune.";
       } else {
         acc.className = "accuracy warn";
         // vertical mode keeps the header narrow so it clears the centred band
-        acc.textContent = narrow
-          ? "⚠ Calibrate" : "⚠ Calibrate — sizes may be off ±10%";
+        badge("⚠", narrow ? "Calibrate" : "Calibrate — sizes may be off ±10%");
         acc.title = "The browser can't read your display's physical size. Tap to calibrate.";
       }
     }
@@ -779,7 +807,10 @@
       const vertical = orientation === "vertical";
       wrap.classList.toggle("vertical", vertical);
       document.body.classList.toggle("vmode", vertical);
-      orientBtn.textContent = vertical ? "Horizontal" : "Vertical";
+      const label = vertical ? "Horizontal" : "Vertical";
+      orientBtn.querySelector(".lbl").textContent = label;
+      orientBtn.querySelector(".ico").textContent = vertical ? "⇄" : "⇅";
+      orientBtn.setAttribute("aria-label", label);
     }
 
     function toggleOrientation() {
@@ -790,24 +821,20 @@
       draw();
     }
 
-    // ---- theme: auto (follow the OS) → light → dark ----
-    const THEMES = ["auto", "light", "dark"];
-    const THEME_LABEL = { auto: "🌗 Auto", light: "☀️ Light", dark: "🌙 Dark" };
-    const themeBtn = document.getElementById("toggleTheme");
-    let theme = localStorage.getItem(LS_THEME);
-    if (!THEMES.includes(theme)) theme = "auto";
-    function applyTheme() {
-      // auto = no attribute, so the prefers-color-scheme media query governs
-      if (theme === "auto") document.documentElement.removeAttribute("data-theme");
-      else document.documentElement.setAttribute("data-theme", theme);
-      themeBtn.textContent = THEME_LABEL[theme];
-      draw();                                  // canvas ink/accent come from CSS vars
+    // ---- theme: the family's shared toggle (theme.js, key ruler.theme.v1,
+    // auto → light → dark); the canvas ink/accent come from CSS vars, so redraw
+    document.addEventListener("themechange", () => draw());
+
+    // ---- help: the global group's ?, a panel like Calibrate's ----
+    const helpBtn = document.getElementById("helpbtn");
+    const helpPanel = document.getElementById("helpPanel");
+    function setHelp(open) {
+      helpPanel.hidden = !open;
+      helpBtn.setAttribute("aria-expanded", String(open));
+      if (open) helpPanel.scrollIntoView({ block: "nearest" });
     }
-    themeBtn.addEventListener("click", () => {
-      theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-      localStorage.setItem(LS_THEME, theme);   // an explicit user choice
-      applyTheme();
-    });
+    helpBtn.addEventListener("click", () => setHelp(helpPanel.hidden));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !helpPanel.hidden) { setHelp(false); helpBtn.focus(); } });
 
     // ---- calibration UI ----
     // The slider and readout work in DEVICE px (zoom-invariant, like devPpi);
@@ -1020,7 +1047,6 @@
       else if (mq.addListener) mq.addListener(fire);
     })();
 
-    applyTheme();
     applyOrientation();
     pickMethod(true);      // panel opens straight into the display-size flow
     syncCalUI();
@@ -1057,7 +1083,7 @@
     // ---- test hook (read-only) — used by tests/smoke.py ----
     window.RULER_DEBUG = () => ({
       devPpi, ppi, dpr: dprNow(), defaultPpi: DEFAULT_PPI,
-      calRes: { ...calRes }, orientation, theme, knownDiag, knownModel,
+      calRes: { ...calRes }, orientation, theme: Theme.mode(), knownDiag, knownModel,
       calibrated: localStorage.getItem(LS_KEY) != null,
       bandCss: { w: canvas.clientWidth, h: canvas.clientHeight },
       bandDev: { w: Math.round(canvas.clientWidth * dprNow()),
