@@ -85,6 +85,8 @@
     }
     button:hover { border-color: var(--muted); }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    /* touch: 40 px targets, the family bar contract (they were 27-31 px) */
+    @media (pointer: coarse) { button { min-height: 40px; } }
 
     /* ---- accuracy state badge: loud when the size is an unverified guess ---- */
     .accuracy { font-size: 13px; border-radius: 999px; padding: 6px 12px; }
