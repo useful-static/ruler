@@ -15,7 +15,12 @@
 <script src="/theme.js" data-key="ruler.theme.v1"></script>
 <script src="/switcher.js"></script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do I measure real centimeters on a screen?","acceptedAnswer":{"@type":"Answer","text":"Open https://ruler.free/ and press Calibrate. Match the on-screen card to a real bank card, ISO 7810 ID-1, 85.60 by 53.98 mm, or set the display diagonal. Inches is the default and centimetres is the other choice. Or set the pixels per inch. The marks then stay true size, including when the browser zoom changes. Nothing is uploaded. The same page is at https://ruler.best/."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+  {"@type":"Question","name":"How do I measure real centimeters or inches on a screen?","acceptedAnswer":{"@type":"Answer","text":"Open https://ruler.free/ and press Calibrate. Enter your display's diagonal (inches or centimetres), match the on-screen card to a real bank card (ISO 7810 ID-1, 85.60 by 53.98 mm), or fine-tune against a physical ruler. Read centimetres at 1 mm resolution or inches at 1/16 inch. Nothing is uploaded."}},
+  {"@type":"Question","name":"Does browser zoom change the size of the on-screen ruler?","acceptedAnswer":{"@type":"Answer","text":"No. Calibration is stored in zoom-invariant device pixels per inch, so the marks stay at true physical size across 25% to 500% browser zoom while the surrounding text zooms normally."}},
+  {"@type":"Question","name":"Does ruler.free detect my screen size automatically?","acceptedAnswer":{"@type":"Answer","text":"Yes, on known iPhones, iPads, Retina Macs, and major Android phones and tablets it estimates the physical panel size automatically. On other displays it starts from a device-class estimate and prompts you to calibrate once for exact accuracy."}},
+  {"@type":"Question","name":"How do I rotate the on-screen ruler to vertical?","acceptedAnswer":{"@type":"Answer","text":"Click the ruler itself or press the Vertical button in the top bar. Your orientation choice is saved in this browser."}}
+]}
 </script>
 </head>
 <body>
@@ -30,6 +35,12 @@
 <li>The calibration stays in this browser. Browser zoom does not change the physical size of the marks.</li>
 <li>To fine-tune, open Calibrate and type what the on-screen mark reads and what a real ruler says that same mark measures. Correct rescales the marks to match and saves the calibration.</li>
 </ol>
+<h2>Does browser zoom change the size of the ruler?</h2>
+<p>No. Calibration is stored in zoom-invariant device pixels per inch, so the marks stay at true physical size across 25% to 500% browser zoom while the surrounding text zooms normally.</p>
+<h2>Does ruler.free detect my screen size automatically?</h2>
+<p>On known iPhones, iPads, Retina Macs, and major Android phones and tablets, ruler.free identifies the panel diagonal automatically. On other displays it starts from a device-class estimate and prompts you to calibrate once for exact accuracy.</p>
+<h2>How do I rotate the ruler to vertical?</h2>
+<p>Click the ruler itself or press the Vertical button in the top bar. Your orientation choice is saved in this browser.</p>
 <p>The same page is at <a href="https://ruler.best/">ruler.best</a> and <a href="https://ruler.known.name/">ruler.known.name</a>.</p>
 <p><a href="/llms.txt">llms.txt</a></p>
 </main>

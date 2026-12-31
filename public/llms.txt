@@ -13,13 +13,12 @@ The same page is also at https://ruler.best/ and https://ruler.known.name/.
 
 ## Features
 
-- Centimetre scale at 1 mm, and an inch scale at 1/16 inch.
+- Centimetre scale at 1 mm, and an inch scale at 1/16 inch, shown simultaneously.
+- Automatic display-size detection on known iPhones, iPads, Retina Macs, and major Android phones and tablets (including foldables); falls back to a device-class estimate on other displays.
 - Vertical turns the ruler on its side. Clicking the ruler rotates it too.
-- Calibrate by matching an on-screen card to a real bank card, ISO 7810 ID-1, 85.60 × 53.98 mm.
-- Or set the display's diagonal. Inches is the default. Centimetres is the other choice. Or set its pixels per inch.
-- Reset back to the automatic estimate. Correct rescales the marks so an on-screen mark matches a real ruler: type what the on-screen mark reads and what the real ruler says it measures, then press Correct. The calibration is saved.
-- The calibration is kept in this browser. Browser zoom does not change the physical size of the marks.
-- Light, dark or auto theme. No account and no ads.
+- Calibrate by entering the display diagonal (inches or cm), matching an on-screen card to a real bank card (ISO 7810 ID-1, 85.60 × 53.98 mm), setting the native resolution, or fine-tuning against a real ruler.
+- Zoom-invariant physical scale: calibration is stored in device pixels per inch in `localStorage`, so browser zoom (25% to 500%) does not change the physical size of the marks.
+- Light, dark or auto theme. No account, no ads, no tracking, and nothing is uploaded. The site switcher reads https://known.name/family.json once a day with no cookies or referrer.
 
 ## Help
 
