@@ -611,6 +611,33 @@ def run(url):
             " const m3 = s.max; return JSON.stringify([m1, m2, m3]); })()"))
         check("calibration slider max stays stable during drag on 1x desktop",
               smax[0] == smax[1] == smax[2] == "1200", str(smax))
+        # Same-DPR monitor switch without window resize (1920x1080 -> 2560x1440 at 1x)
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1000, "height": 700, "screenWidth": 1920, "screenHeight": 1080,
+            "deviceScaleFactor": 1, "mobile": False})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tsd1 = c.dbg()
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1000, "height": 700, "screenWidth": 2560, "screenHeight": 1440,
+            "deviceScaleFactor": 1, "mobile": False})
+        time.sleep(1.2)
+        tsd2 = c.dbg()
+        check("same-DPR monitor switch without resize updates calRes live",
+              tsd1["calRes"]["w"] == 1920 and tsd2["calRes"]["w"] == 2560,
+              json.dumps({"before": tsd1["calRes"], "after": tsd2["calRes"]}))
+        c.cmd("Emulation.clearDeviceMetricsOverride")
+        # Reset button syncs diagIn input box back to auto-estimated diagonal
+        c.js("localStorage.clear()")
+        c.nav(url)
+        c.js("document.getElementById('toggleCal').click();"
+             "document.getElementById('diagIn').value='11.6';"
+             "document.getElementById('diagApply').click();"
+             "document.getElementById('resetCal').click()")
+        time.sleep(0.2)
+        dval = float(c.js("document.getElementById('diagIn').value"))
+        check("reset button syncs diagIn back to auto-estimated diagonal",
+              not approx(dval, 11.6, 0.2), str(dval))
         c.js("localStorage.clear()")
         c.nav(url)
 

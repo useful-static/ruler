@@ -1050,6 +1050,7 @@
         panel.style.width = "";
         document.body.style.removeProperty("--drawer");
       }
+      if (typeof diagIn !== "undefined" && document.activeElement !== diagIn) syncDiagInput();
     }
 
     // ---- click a readout value to set it (calibrate by monitor spec) ----
@@ -1107,7 +1108,7 @@
         let d = parseFloat(vals[0]);
         if (vals[1] === "cm") d /= 2.54;
         if (d > 0.3 && d < 400) {
-          devPpi = Math.hypot(calRes.w, calRes.h) / d;              // device px per inch
+          devPpi = clampDevPpi(Math.hypot(calRes.w, calRes.h) / d); // device px per inch
           localStorage.setItem(LS_KEY, String(devPpi)); refreshPpi(); syncCalUI();
         }
       });
@@ -1126,7 +1127,7 @@
         const w = parseInt(vals[0], 10), h = parseInt(vals[1], 10);
         if (w >= 100 && h >= 100 && w < 100000 && h < 100000) {
           calRes = { w, h, user: true }; saveCalRes();   // user-typed: exempt from healing
-          devPpi = Math.hypot(calRes.w, calRes.h) / keepDiag;
+          devPpi = clampDevPpi(Math.hypot(calRes.w, calRes.h) / keepDiag);
           localStorage.setItem(LS_KEY, String(devPpi)); refreshPpi(); syncCalUI();
         }
       });
@@ -1167,9 +1168,9 @@
       draw();
       setTimeout(() => (saveBtn.textContent = "Save"), 1200);
     });
-    resetBtn.addEventListener("click", () => {   // full reset: calibration + resolution
-      resetCalibration();
+    resetBtn.addEventListener("click", () => {   // full reset: resolution first, then calibration
       resetResolution();
+      resetCalibration();
     });
     // Calibration-method chooser: show ONE flow at a time (size or card).
     const calSize = document.getElementById("calSize");
@@ -1267,7 +1268,10 @@
     }
     watchDpr();
     setInterval(() => {
-      if (!document.hidden && dprNow() !== lastDpr) { redraw(); watchDpr(); }
+      if (!document.hidden && (dprNow() !== lastDpr || screenGeomKey() !== lastGeom)) {
+        redraw();
+        if (dprNow() !== lastDpr) watchDpr();
+      }
     }, 500);
 
     applyOrientation();
