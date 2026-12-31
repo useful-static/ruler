@@ -1251,14 +1251,24 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", redraw);
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
     // dpr change (browser zoom / moving to another monitor): the resolution
-    // media query flips exactly WHEN devicePixelRatio changes — re-arm each time
-    (function watchDpr() {
+    // media query flips when devicePixelRatio changes — keep a module ref so
+    // it cannot be GC'd, re-arm after rAF, and keep a cheap hidden-gated check
+    // for browsers (e.g. Chromium 156 / Safari) that skip resolution MQ events
+    // when dpr changes without a viewport resize.
+    let dprMq = null;
+    let lastDpr = dprNow();
+    function watchDpr() {
       if (!window.matchMedia) return;
-      const mq = window.matchMedia(`(resolution: ${dprNow()}dppx)`);
-      const fire = () => { redraw(); watchDpr(); };
-      if (mq.addEventListener) mq.addEventListener("change", fire, { once: true });
-      else if (mq.addListener) mq.addListener(fire);
-    })();
+      lastDpr = dprNow();
+      dprMq = window.matchMedia(`(resolution: ${lastDpr}dppx)`);
+      const fire = () => { lastDpr = dprNow(); redraw(); requestAnimationFrame(watchDpr); };
+      if (dprMq.addEventListener) dprMq.addEventListener("change", fire, { once: true });
+      else if (dprMq.addListener) dprMq.addListener(fire);
+    }
+    watchDpr();
+    setInterval(() => {
+      if (!document.hidden && dprNow() !== lastDpr) { redraw(); watchDpr(); }
+    }, 500);
 
     applyOrientation();
     pickMethod(true);      // panel opens straight into the display-size flow
