@@ -649,7 +649,12 @@
     // OS display scale with the browser zoom factored out (≥ 1); null if unknown
     function osScaleEst() {
       const z = zoomFactorEst();
-      return z ? Math.max(1, dprNow() / z) : null;
+      if (z) return Math.max(1, dprNow() / z);
+      // On macOS Safari, devicePixelRatio tracks only OS display scale (not page zoom)
+      const ua = navigator.userAgent || "";
+      if (/Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua))
+        return Math.max(1, dprNow());
+      return null;
     }
     // The DOM zooms NORMALLY with the browser (text stays readable, layout is the
     // browser's problem). Only the RULER is pinned physically: calibration is

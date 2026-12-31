@@ -532,6 +532,88 @@ def run(url):
         c.js("localStorage.clear()")
         c.nav(url)
 
+        print("T6g empirical live transitions (monitor switch, foldable unfold, Firefox zoom, slider)")
+        # Live monitor switch: MacBook Pro 14.2in (2x) -> external 1080p (1x) WITHOUT reload
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+                         " AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1512, "height": 982, "screenWidth": 1512, "screenHeight": 982,
+            "deviceScaleFactor": 2, "mobile": False})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tm1 = c.dbg()
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1920, "height": 1080, "screenWidth": 1920, "screenHeight": 1080,
+            "deviceScaleFactor": 1, "mobile": False})
+        time.sleep(1.2)
+        tm2 = c.dbg()
+        check("live monitor switch clears MacBook match and re-estimates without reload",
+              tm1["knownDiag"] == 14.2 and tm2["knownDiag"] is None
+              and approx(tm2["devPpi"], tm2["defaultPpi"], 1),
+              json.dumps({"before": tm1["devPpi"], "after": tm2["devPpi"],
+                          "default": tm2["defaultPpi"], "diag": tm2["knownDiag"]}))
+        # Live Safari OS-scale switch at identical logical res (2560x1440 @ 2x -> 1x)
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 2560, "height": 1440, "screenWidth": 2560, "screenHeight": 1440,
+            "deviceScaleFactor": 2, "mobile": False})
+        time.sleep(1.2)
+        ts2x = c.dbg()
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 2560, "height": 1440, "screenWidth": 2560, "screenHeight": 1440,
+            "deviceScaleFactor": 1, "mobile": False})
+        time.sleep(1.2)
+        ts1x = c.dbg()
+        check("Safari live 2x->1x monitor switch at same logical res re-estimates",
+              ts2x["osScale"] == 2 and ts1x["osScale"] == 1
+              and ts2x["devPpi"] > ts1x["devPpi"] * 1.5,
+              json.dumps({"s2x": ts2x["devPpi"], "s1x": ts1x["devPpi"]}))
+        # Live foldable unfold: Z Fold 6 cover (6.3in) -> inner (7.6in) WITHOUT reload
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (Linux; Android 14; SM-F956B Build/UP1A)"
+                         " AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Mobile Safari/537.36"})
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": True, "maxTouchPoints": 5})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 344, "height": 882, "screenWidth": 344, "screenHeight": 882,
+            "deviceScaleFactor": 2.625, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        time.sleep(1.0)
+        tf1 = c.dbg()
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 690, "height": 829, "screenWidth": 690, "screenHeight": 829,
+            "deviceScaleFactor": 2.625, "mobile": True})
+        time.sleep(1.2)
+        tf2 = c.dbg()
+        check("live foldable unfold switches 6.3in -> 7.6in without reload",
+              tf1["knownDiag"] == 6.3 and tf2["knownDiag"] == 7.6,
+              json.dumps({"before": tf1["knownDiag"], "after": tf2["knownDiag"]}))
+        # Firefox desktop skips outerWidth zoom snap
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": False, "maxTouchPoints": 1})
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"})
+        c.cmd("Emulation.clearDeviceMetricsOverride")
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tff = c.dbg()
+        check("Firefox desktop skips outerWidth zoom snap (zoomEst is None)",
+              tff["zoomEst"] is None, str(tff["zoomEst"]))
+        # Slider max stays stable while dragging on 1x desktop
+        c.cmd("Emulation.setUserAgentOverride", {"userAgent": ""})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        smax = json.loads(c.js(
+            "(() => { const s = document.getElementById('calSlider');"
+            " const m1 = s.max; s.value = '500'; s.dispatchEvent(new Event('input'));"
+            " const m2 = s.max; s.value = '900'; s.dispatchEvent(new Event('input'));"
+            " const m3 = s.max; return JSON.stringify([m1, m2, m3]); })()"))
+        check("calibration slider max stays stable during drag on 1x desktop",
+              smax[0] == smax[1] == smax[2] == "1200", str(smax))
+        c.js("localStorage.clear()")
+        c.nav(url)
+
         print("T7 fresh load at any zoom gives the same physical ruler")
         for dsf, w, h in [(5, 320, 180), (2, 800, 450), (0.5, 3200, 1800)]:
             c.js("localStorage.clear()")
