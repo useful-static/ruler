@@ -406,40 +406,172 @@
     const LS_KEY = "ruler.devppi.v2";     // user calibration: DEVICE px per inch (zoom-invariant)
     const LS_EST = "ruler.devppi.est.v2"; // RETIRED: estimates are session-only now (key removed at load)
     const LS_RES = "ruler.calres.v2";     // native resolution (estimate, or user-set with user:true)
-    // Best default WITHOUT calibration, from each platform's own density baseline:
-    // desktop CSS px ≈ 1/96 in, but touch platforms define CSS px as a dp/point
-    // ≈ 1/160 in (phones) / ~1/132 in (tablets). Physical size still isn't
-    // detectable, so this is a device-class ESTIMATE — calibration stays exact.
-    function autoDefaultPpi() {
-      const desktop = window.matchMedia
-        && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-      if (desktop) return 96;                                  // desktop / laptop
-      const minSide = Math.min(screen.width || 9999, screen.height || 9999);
-      if (minSide > 550) return 132;                           // tablet (iPad: exact)
-      // Phones. iPhones run ~153 logical px/in (e.g. 460 dpi ÷ 3×), below the
-      // 160 dp nominal. Android keeps 160: vendors round their density bucket
-      // anywhere from honest (Pixel ≈163) to ~13% high (many Samsungs) — no
-      // constant fits all; the card calibration is the exact path.
-      return /iPhone|iPod/.test(navigator.userAgent) ? 154 : 160;
+    // ---- platform & device-class heuristics ----
+    // Best default WITHOUT calibration, from each platform's own density baseline.
+    // Physical size still isn't exposed by any browser API, so class defaults are
+    // estimates; exact matches come from UA-CH model (Android Chromium) or unique
+    // Apple (platform, logical-res, osScale) fingerprints (where UA-CH is absent).
+    function isIPadOS() {
+      const ua = navigator.userAgent || "";
+      return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     }
-    const DEFAULT_PPI = autoDefaultPpi();
+    function isIPhone() {
+      return /iPhone|iPod/.test(navigator.userAgent || "");
+    }
+    function isMacDesktop() {
+      const ua = navigator.userAgent || "";
+      return /Macintosh/.test(ua) && !isIPadOS();
+    }
+    function isTouchDevice() {
+      const ua = navigator.userAgent || "";
+      if (isIPhone() || isIPadOS() || /Android/.test(ua)) return true;
+      return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    }
+    function screenGeomKey() {
+      const a = Math.min(screen.width || 0, screen.height || 0);
+      const b = Math.max(screen.width || 0, screen.height || 0);
+      return `${a}x${b}`;
+    }
+
+    // Known Apple panels keyed by unordered logical resolution + OS scale.
+    // Every entry stores the physical diagonal (inches) so devPpi = hypot(calRes)/diag
+    // stays exact even on downsampled framebuffers (iPhone Plus, macOS scaled Retina).
+    // exact: true ONLY when all shipping models sharing that signature have the same
+    // diagonal (within ~1%); ambiguous signatures stay warn-badged.
+    const APPLE_PANELS = {
+      iphone: [
+        ["320x568", 2, 4.0,  "iPhone SE/5",        true],
+        ["375x667", 2, 4.7,  "iPhone SE/8",        true],
+        ["414x736", 3, 5.5,  "iPhone Plus",        true],
+        ["375x812", 3, 5.85, "iPhone X/11 Pro",    false], // also 12/13 mini (5.42″)
+        ["414x896", 2, 6.06, "iPhone XR/11",       true],
+        ["414x896", 3, 6.46, "iPhone XS/11 Pro Max", true],
+        ["390x844", 3, 6.06, "iPhone 12–14/16e",   true],
+        ["428x926", 3, 6.68, "iPhone 12–14 Plus/Max", true],
+        ["393x852", 3, 6.12, "iPhone 14P/15/16",   true],
+        ["430x932", 3, 6.69, "iPhone 14–16 Plus/Max", true],
+        ["402x874", 3, 6.27, "iPhone 16P/17",      true],
+        ["440x956", 3, 6.86, "iPhone 16/17 Pro Max", true],
+        ["420x912", 3, 6.55, "iPhone Air",         true],
+      ],
+      ipad: [
+        ["744x1133",  2, 8.3,   "iPad mini",        true],
+        ["768x1024",  2, 9.7,   "iPad 9.7″",        false], // also iPad mini 2–5 (7.9″)
+        ["810x1080",  2, 10.2,  "iPad 10.2″",       true],
+        ["820x1180",  2, 10.86, "iPad Air/10th",    true],
+        ["834x1112",  2, 10.5,  "iPad 10.5″",       true],
+        ["834x1194",  2, 11.0,  "iPad Pro 11″",     true],
+        ["834x1210",  2, 11.1,  "iPad Pro 11″ M4",  true],
+        ["1024x1366", 2, 12.9,  "iPad 12.9″/13″",   true],
+        ["1032x1376", 2, 13.0,  "iPad Pro 13″ M4",  true],
+      ],
+      mac: [
+        ["956x1470",  2, 13.6, "MacBook Air 13.6″", true],
+        ["832x1280",  2, 13.6, "MacBook Air 13.6″", true],
+        ["982x1512",  2, 14.2, "MacBook Pro 14.2″", true],
+        ["1117x1728", 2, 16.2, "MacBook Pro 16.2″", true],
+        ["1107x1710", 2, 15.3, "MacBook Air 15.3″", true],
+        ["932x1440",  2, 15.3, "MacBook Air 15.3″", true],
+        ["1260x2240", 2, 23.5, "iMac 24″",          true],
+        ["1120x1792", 2, 16.0, "MacBook Pro 16″",   true],
+      ],
+    };
+
+    function matchApplePanel(osScale) {
+      const key = screenGeomKey();
+      const bucket = isIPhone() ? "iphone" : isIPadOS() ? "ipad" : isMacDesktop() ? "mac" : null;
+      if (!bucket) return null;
+      for (const [sig, scale, diag, name, exact] of APPLE_PANELS[bucket]) {
+        if (key === sig && Math.abs(osScale - scale) < 0.15)
+          return { model: name, diag, exact };
+      }
+      return null;
+    }
+
+    function autoDefaultPpi(osScale) {
+      const s = osScale || 1;
+      if (isIPadOS()) return 132;                              // iPad (even with trackpad/mouse)
+      if (isIPhone()) return s <= 2.1 ? 163 : 153;             // 2× Retina = 326 ppi; 3× OLED = 460 ppi
+      const desktop = !isTouchDevice() && window.matchMedia
+        && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+      if (desktop) {
+        if (isMacDesktop() && s >= 1.85 && s <= 2.15) return 112; // unmatched macOS 2× Retina (~218–227 ppi)
+        const key = screenGeomKey();
+        if (s < 1.15 && (key === "1440x2560" || key === "1440x3440")) return 109; // 27″ QHD / 34″ UWQHD
+        return 96;                                             // standard desktop / laptop
+      }
+      const minSide = Math.min(screen.width || 9999, screen.height || 9999);
+      if (minSide > 550) return 132;                           // tablet
+      return 160;                                              // Android phone baseline
+    }
+
     // Known-device panel diagonals (inches), matched via the UA-CH high-entropy
     // "model" hint (Chrome on Android exposes it; the plain UA string redacts
     // the model). The diagonal is resolution-mode-invariant, so the exact
-    // density is hypot(native res)/diagonal — no calibration needed. Android
-    // density buckets run up to ~13% high (these two measured +11%), which no
-    // class constant can fix.
+    // density is hypot(native res)/diagonal — no calibration needed. Foldables
+    // supply [re, innerDiag, coverDiag] and dispatch on minSide > 550.
     const DEVICE_DIAGONALS = [
-      [/^SM-S928/, 6.79],           // Samsung Galaxy S24 Ultra
-      [/^SM-X9[012]\d/, 14.6],      // Samsung Galaxy Tab S8/S9/S10 Ultra (all 14.6″)
+      // Samsung Galaxy S series
+      [/^SM-S938/, 6.86],           // Galaxy S25 Ultra
+      [/^SM-S936/, 6.66],           // Galaxy S25+
+      [/^SM-S931/, 6.16],           // Galaxy S25
+      [/^SM-S928/, 6.79],           // Galaxy S24 Ultra
+      [/^SM-S926/, 6.66],           // Galaxy S24+
+      [/^SM-S921/, 6.16],           // Galaxy S24
+      [/^SM-S721/, 6.7],            // Galaxy S24 FE
+      [/^SM-S918/, 6.8],            // Galaxy S23 Ultra
+      [/^SM-S916/, 6.6],            // Galaxy S23+
+      [/^SM-S911/, 6.1],            // Galaxy S23
+      [/^SM-S908/, 6.8],            // Galaxy S22 Ultra
+      [/^SM-S906/, 6.6],            // Galaxy S22+
+      [/^SM-S901/, 6.1],            // Galaxy S22
+      [/^SM-G998/, 6.8],            // Galaxy S21 Ultra
+      [/^SM-G996/, 6.7],            // Galaxy S21+
+      [/^SM-G991/, 6.2],            // Galaxy S21
+      // Samsung Galaxy Tab S series
+      [/^SM-X9[012]\d/, 14.6],      // Galaxy Tab S8/S9/S10 Ultra
+      [/^SM-X8[012]\d/, 12.4],      // Galaxy Tab S8+/S9+/S10+
+      [/^SM-X7[01]\d/, 11.0],       // Galaxy Tab S8/S9
+      [/^SM-T97[06]/, 12.4],        // Galaxy Tab S7+
+      [/^SM-T87[05]/, 11.0],        // Galaxy Tab S7
+      // Samsung Galaxy Z Fold (inner / cover) & Z Flip
+      [/^SM-F956/, 7.6, 6.3],       // Galaxy Z Fold 6
+      [/^SM-F9[234]6/, 7.6, 6.2],   // Galaxy Z Fold 3/4/5
+      [/^SM-F7[1234]1/, 6.7],       // Galaxy Z Flip 3/4/5/6
+      // Samsung Galaxy A series
+      [/^SM-A556/, 6.6],            // Galaxy A55
+      [/^SM-A546/, 6.4],            // Galaxy A54
+      [/^SM-A536/, 6.5],            // Galaxy A53
+      [/^SM-A3[45]6/, 6.6],         // Galaxy A34/A35
+      // Google Pixel series
+      [/^Pixel 9 Pro XL$/, 6.75],
+      [/^Pixel 9 Pro Fold$/, 8.0, 6.24],
+      [/^Pixel 9 Pro$/, 6.24],
+      [/^Pixel 9a$/, 6.28],
+      [/^Pixel 9$/, 6.24],
+      [/^Pixel 8 Pro$/, 6.7],
+      [/^Pixel 8a$/, 6.1],
+      [/^Pixel 8$/, 6.2],
+      [/^Pixel 7 Pro$/, 6.7],
+      [/^Pixel 7a$/, 6.1],
+      [/^Pixel 7$/, 6.3],
+      [/^Pixel 6 Pro$/, 6.71],
+      [/^Pixel 6a$/, 6.1],
+      [/^Pixel 6$/, 6.4],
+      [/^Pixel Fold$/, 7.6, 5.8],
+      [/^Pixel Tablet$/, 10.95],
+      // OnePlus
+      [/^(?:CPH265[35]|PJZ110)$/, 6.82],  // OnePlus 13
+      [/^(?:CPH258[13]|PJD110)$/, 6.82],  // OnePlus 12
+      [/^(?:CPH2449|CPH2451|PHB110)$/, 6.7], // OnePlus 11
     ];
     async function deviceDiagonal() {
       try {
         const ua = navigator.userAgentData;
         if (!ua || !ua.getHighEntropyValues) return null;
         const { model } = await ua.getHighEntropyValues(["model"]);
-        for (const [re, diag] of DEVICE_DIAGONALS)
-          if (model && re.test(model)) return { model, diag };
+        for (const [re, diag, coverDiag] of DEVICE_DIAGONALS)
+          if (model && re.test(model)) return { model, diag, coverDiag: coverDiag || null };
       } catch (e) { /* hint unavailable */ }
       return null;
     }
@@ -469,17 +601,34 @@
     // null when unrecognizable (devtools docked aside, unusual window chrome).
     const ZOOM_LEVELS = [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 0.8, 0.9, 1,
                          1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+    const STD_OS_SCALES = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
     function zoomFactorEst() {
-      // Touch devices: browser zoom doesn't reach devicePixelRatio there, and
-      // outerWidth is unreliable (Android Chrome has reported it in device
-      // px) — a misfired snap (e.g. 0.9) would inflate the estimate ~11%.
-      if (window.matchMedia && matchMedia("(pointer: coarse)").matches) return 1;
+      // Touch devices (incl. iPad/Android with keyboard/mouse): browser zoom
+      // doesn't reach devicePixelRatio there, and outerWidth is unreliable.
+      if (isTouchDevice()) return 1;
+      const ua = navigator.userAgent || "";
+      // Firefox scales outerWidth with zoom (ratio ≈ 1 always); macOS Safari
+      // keeps devicePixelRatio constant across page zoom (dpr / z would corrupt
+      // osScale). Only Chromium-family browsers keep outerWidth in OS-scale px
+      // while scaling dpr with zoom.
+      const isFirefox = /Firefox\//.test(ua);
+      const isSafari = /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR/.test(ua);
+      if (isFirefox || isSafari) return null;
       if (!(outerWidth > 0 && innerWidth > 0)) return null;
       const r = outerWidth / innerWidth;
-      let best = null, err = 0.06;               // 6% tolerance
+      const dpr = dprNow();
+      let best = null, bestScore = Infinity;
       for (const z of ZOOM_LEVELS) {
-        const e = Math.abs(r / z - 1);
-        if (e < err) { err = e; best = z; }
+        const relErr = Math.abs(r / z - 1);
+        if (relErr >= 0.06) continue;             // 6% tolerance
+        const s = dpr / z;
+        if (s < 0.96) continue;                   // OS display scale cannot be < 1
+        // Prefer candidates whose implied OS scale lands on a standard step
+        // (prevents a 55–80px sidebar at 100% zoom from snapping to 110%).
+        let scaleErr = Infinity;
+        for (const st of STD_OS_SCALES) scaleErr = Math.min(scaleErr, Math.abs(s / st - 1));
+        const score = relErr + 0.5 * scaleErr;
+        if (score < bestScore) { bestScore = score; best = z; }
       }
       return best;
     }
@@ -497,30 +646,33 @@
     // Zoom-independent auto-estimate of the device ppi. SESSION-ONLY: nothing
     // is persisted unless the USER calibrates — an estimate is recomputed
     // fresh on every load.
-    let knownDiag = null;                      // set async from the UA-CH device table
+    let uachHit = null;                        // set async from the UA-CH device table
+    let knownDiag = null;                      // active matched diagonal (exact matches only for badge)
     let knownModel = null;
+    function activeDeviceMatch(osScale) {
+      if (uachHit) {
+        const minSide = Math.min(screen.width || 9999, screen.height || 9999);
+        const diag = (uachHit.coverDiag && minSide <= 550) ? uachHit.coverDiag : uachHit.diag;
+        return { model: uachHit.model, diag, exact: true };
+      }
+      return matchApplePanel(osScale);
+    }
     function estimateDevPpi() {
-      if (knownDiag) return clampDevPpi(Math.hypot(calRes.w, calRes.h) / knownDiag);
-      return clampDevPpi(DEFAULT_PPI * osScaleOr1());
+      const s = osScaleOr1();
+      const match = activeDeviceMatch(s);
+      if (match) {
+        knownDiag = match.exact ? match.diag : null;
+        knownModel = match.exact ? match.model : null;
+        return clampDevPpi(Math.hypot(calRes.w, calRes.h) / match.diag);
+      }
+      knownDiag = null;
+      knownModel = null;
+      return clampDevPpi(autoDefaultPpi(s) * s);
     }
     localStorage.removeItem(LS_EST);           // retired: estimates no longer persist
-    let devPpi = parseFloat(localStorage.getItem(LS_KEY));
-    // A stored CALIBRATION can still be corrupt (written against a broken
-    // state). No real panel exceeds ~500 CSS px/in at 100% zoom, so a value
-    // above 500 × max(1, dpr) is impossible — discard it.
-    if (devPpi > 500 * Math.max(1, dprNow())) {
-      localStorage.removeItem(LS_KEY);
-      devPpi = NaN;
-    }
-    if (!(devPpi > 0)) devPpi = estimateDevPpi();
-    devPpi = clampDevPpi(devPpi);              // guard a corrupted stored value
-    // CSS-ppi is devPpi / dpr, UNCLAMPED: at high zoom each CSS px is physically
-    // bigger, so ppi legitimately drops. Clamping it would break the physical scale.
-    let ppi = devPpi / dprNow();               // live CSS px per inch
-    function refreshPpi() { ppi = devPpi / dprNow(); }
-    let orientation = localStorage.getItem(LS_ORIENT) === "vertical" ? "vertical" : "horizontal";
     // Native (device) resolution = screen × OS-scale, session-only like the
     // ppi estimate. Only a USER-TYPED resolution ({user:true}) is persisted.
+    // Initialize calRes BEFORE estimateDevPpi() so Apple/UA-CH diagonal math uses it.
     function saveCalRes() { localStorage.setItem(LS_RES, JSON.stringify(calRes)); }
     function estimateRes() {
       const d = osScaleOr1();
@@ -533,10 +685,26 @@
       if (calRes) localStorage.removeItem(LS_RES);   // stored estimate from an older build
       calRes = estimateRes();
     }
+    let devPpi = parseFloat(localStorage.getItem(LS_KEY));
+    // A stored CALIBRATION can still be corrupt (written against a broken
+    // state). Guard against the zoom-independent OS scale (not raw dpr) with
+    // a floor of 1200 dev-ppi so valid high-DPI phones (~505–643 ppi) survive
+    // even at dpr=1 while impossible values (e.g. 2000 at 1×) are discarded.
+    if (devPpi > Math.max(1200, 500 * osScaleOr1())) {
+      localStorage.removeItem(LS_KEY);
+      devPpi = NaN;
+    }
+    if (!(devPpi > 0)) devPpi = estimateDevPpi();
+    devPpi = clampDevPpi(devPpi);              // guard a corrupted stored value
+    // CSS-ppi is devPpi / dpr, UNCLAMPED: at high zoom each CSS px is physically
+    // bigger, so ppi legitimately drops. Clamping it would break the physical scale.
+    let ppi = devPpi / dprNow();               // live CSS px per inch
+    function refreshPpi() { ppi = devPpi / dprNow(); }
+    let orientation = localStorage.getItem(LS_ORIENT) === "vertical" ? "vertical" : "horizontal";
 
     // Guard on the zoom-INVARIANT device-ppi (not the per-draw CSS-ppi). Wide range:
     // covers low-DPI TVs (~40) up to high-DPI phone panels (~1200), well past both.
-    function clampDevPpi(v) { return v > 0 ? Math.min(4000, Math.max(20, v)) : DEFAULT_PPI; }
+    function clampDevPpi(v) { return v > 0 ? Math.min(4000, Math.max(20, v)) : autoDefaultPpi(osScaleOr1()); }
     function cardPxFromPpi(p) { return p * CARD_IN; }
     function ppiFromCardPx(px) { return px / CARD_IN; }
 
@@ -566,7 +734,7 @@
       const zf = zoomFactorEst();
       infoZoom.innerHTML = `${dpr.toFixed(2)}× dpr`
         + (vv !== 1 ? ` · pinch ${Math.round(vv * 100)}%` : ``)
-        + (zf ? ` <span class="hint">≈ ${Math.round(zf * 100)}% zoom × ${(dpr / zf).toFixed(2)}× display-scale</span>`
+        + (zf ? ` <span class="hint">≈ ${Math.round(zf * 100)}% zoom × ${Math.max(1, dpr / zf).toFixed(2)}× display-scale</span>`
               : ` <span class="hint">(browser-zoom × display-scale — not separable)</span>`);
 
       const calibrated = localStorage.getItem(LS_KEY) != null;
@@ -847,6 +1015,8 @@
     function syncCalUI() {
       const devPx = Math.round(cardPxFromPpi(devPpi));   // card width in device px
       const cssPx = devPx / dprNow();                    // physically constant on screen
+      const maxPx = Math.min(4000, Math.max(1200, Math.round(350 * osScaleOr1() * CARD_IN)));
+      slider.max = String(Math.max(maxPx, devPx));
       slider.value = String(devPx);
       cardVis.style.width = cssPx.toFixed(1) + "px";
       cardVis.style.height = (cssPx / (85.60 / 53.98)).toFixed(1) + "px";
@@ -948,6 +1118,10 @@
     function resetResolution() {                 // redetect native res, zoom factored out
       localStorage.removeItem(LS_RES);
       calRes = estimateRes();
+      if (localStorage.getItem(LS_KEY) == null) {
+        devPpi = estimateDevPpi();
+        refreshPpi();
+      }
       syncCalUI(); draw();
     }
     function resetCalibration() {                // back to the device-class estimate
@@ -1035,9 +1209,25 @@
 
     // ---- lifecycle ----
     let raf = 0;
+    let lastGeom = screenGeomKey();
+    let lastOsScale = osScaleEst();
     // draw() runs INSIDE the rAF: resize can dispatch before devicePixelRatio
     // settles, so the dpr read must be deferred, not taken in the event handler.
-    const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { draw(); syncCalUI(); }); };
+    // Also detect monitor switches (screen geometry or OS-scale change) so an
+    // uncalibrated window dragged between displays re-estimates automatically.
+    const redraw = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const geom = screenGeomKey();
+        const sc = osScaleEst();
+        const switched = geom !== lastGeom
+          || (sc != null && lastOsScale != null && Math.abs(sc - lastOsScale) > 0.05);
+        lastGeom = geom;
+        if (sc != null) lastOsScale = sc;
+        if (switched) reEstimate();
+        draw(); syncCalUI();
+      });
+    };
     window.addEventListener("resize", redraw);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", redraw);
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
@@ -1063,12 +1253,12 @@
     function reEstimate() {
       if (localStorage.getItem(LS_KEY) != null) return;
       let changed = false;
-      const p = estimateDevPpi();
-      if (Math.abs(p - devPpi) > 0.5) { devPpi = clampDevPpi(p); refreshPpi(); changed = true; }
       if (!calRes.user) {
         const r = estimateRes();
         if (r.w !== calRes.w || r.h !== calRes.h) { calRes = r; changed = true; }
       }
+      const p = estimateDevPpi();
+      if (Math.abs(p - devPpi) > 0.5) { devPpi = clampDevPpi(p); refreshPpi(); changed = true; }
       if (changed) { syncCalUI(); draw(); }
     }
     window.addEventListener("load", () => requestAnimationFrame(reEstimate));
@@ -1077,16 +1267,21 @@
     // Runs async after first paint; never overrides a user calibration.
     deviceDiagonal().then((hit) => {
       if (!hit) return;
-      knownDiag = hit.diag;                    // session-only, never persisted
-      knownModel = hit.model;
-      if (localStorage.getItem(LS_KEY) != null) { updateInfo(); return; }   // user calibration wins
+      uachHit = hit;                           // session-only, never persisted
+      if (localStorage.getItem(LS_KEY) != null) {
+        const m = activeDeviceMatch(osScaleOr1());
+        if (m) { knownDiag = m.diag; knownModel = m.model; }
+        updateInfo();
+        return;                                // user calibration wins
+      }
       devPpi = estimateDevPpi();
       refreshPpi(); syncCalUI(); draw();
     });
 
     // ---- test hook (read-only) — used by tests/smoke.py ----
     window.RULER_DEBUG = () => ({
-      devPpi, ppi, dpr: dprNow(), defaultPpi: DEFAULT_PPI,
+      devPpi, ppi, dpr: dprNow(), defaultPpi: autoDefaultPpi(osScaleOr1()),
+      zoomEst: zoomFactorEst(), osScale: osScaleEst(),
       calRes: { ...calRes }, orientation, theme: Theme.mode(), knownDiag, knownModel,
       calibrated: localStorage.getItem(LS_KEY) != null,
       bandCss: { w: canvas.clientWidth, h: canvas.clientHeight },

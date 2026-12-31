@@ -397,6 +397,128 @@ def run(url):
         c.js("localStorage.clear()")
         c.nav(url)
 
+        print("T6e Apple panel heuristics (iPhone 2x/3x, iPad mini, iPadOS+mouse, Mac Retina)")
+        # iPhone 15 (393x852 @ 3x -> 6.12in exact)
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)"
+                         " AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"})
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": True, "maxTouchPoints": 5})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 393, "height": 852, "screenWidth": 393, "screenHeight": 852,
+            "deviceScaleFactor": 3, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tip3 = c.dbg()
+        exp_ip3 = math.hypot(393 * 3, 852 * 3) / 6.12
+        check("iPhone 15 3x matched (6.12in exact)",
+              approx(tip3["devPpi"], exp_ip3, 2) and tip3["knownDiag"] == 6.12,
+              json.dumps({"devPpi": tip3["devPpi"], "exp": round(exp_ip3, 1), "diag": tip3["knownDiag"]}))
+        # iPhone XR/11 (414x896 @ 2x -> 6.06in exact, ~326 ppi)
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 414, "height": 896, "screenWidth": 414, "screenHeight": 896,
+            "deviceScaleFactor": 2, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tip2 = c.dbg()
+        exp_ip2 = math.hypot(414 * 2, 896 * 2) / 6.06
+        check("iPhone XR/11 2x matched (6.06in exact)",
+              approx(tip2["devPpi"], exp_ip2, 2) and tip2["knownDiag"] == 6.06,
+              json.dumps({"devPpi": tip2["devPpi"], "exp": round(exp_ip2, 1), "diag": tip2["knownDiag"]}))
+        # iPad mini 6/A17 with Macintosh UA + touch (iPadOS desktop UA)
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+                         " AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 744, "height": 1133, "screenWidth": 744, "screenHeight": 1133,
+            "deviceScaleFactor": 2, "mobile": False})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tipadm = c.dbg()
+        exp_ipadm = math.hypot(744 * 2, 1133 * 2) / 8.3
+        check("iPad mini (iPadOS Macintosh UA + touch) matched (8.3in exact)",
+              approx(tipadm["devPpi"], exp_ipadm, 2) and tipadm["knownDiag"] == 8.3,
+              json.dumps({"devPpi": tipadm["devPpi"], "exp": round(exp_ipadm, 1), "diag": tipadm["knownDiag"]}))
+        # MacBook Pro 14.2in (1512x982 @ 2x, desktop Safari/Chrome, maxTouchPoints=0)
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": False, "maxTouchPoints": 1})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1512, "height": 982, "screenWidth": 1512, "screenHeight": 982,
+            "deviceScaleFactor": 2, "mobile": False})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tmbp = c.dbg()
+        exp_mbp = math.hypot(1512 * 2, 982 * 2) / 14.2
+        check("MacBook Pro 14.2in matched (14.2in exact, ~254 devPpi)",
+              approx(tmbp["devPpi"], exp_mbp, 2) and tmbp["knownDiag"] == 14.2,
+              json.dumps({"devPpi": tmbp["devPpi"], "exp": round(exp_mbp, 1), "diag": tmbp["knownDiag"]}))
+        check("Safari desktop skips outerWidth zoom snap (zoomEst is None)",
+              tmbp["zoomEst"] is None, str(tmbp["zoomEst"]))
+        # MacBook Air 13.6in (1470x956 @ 2x -> 13.6in exact, ~258 devPpi)
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 1470, "height": 956, "screenWidth": 1470, "screenHeight": 956,
+            "deviceScaleFactor": 2, "mobile": False})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        tmba = c.dbg()
+        exp_mba = math.hypot(1470 * 2, 956 * 2) / 13.6
+        check("MacBook Air 13.6in matched (13.6in exact, ~258 devPpi)",
+              approx(tmba["devPpi"], exp_mba, 2) and tmba["knownDiag"] == 13.6,
+              json.dumps({"devPpi": tmba["devPpi"], "exp": round(exp_mba, 1), "diag": tmba["knownDiag"]}))
+
+        print("T6f Android foldable dual-diagonal & high-DPI calibration survival")
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36"
+                         " (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+            "userAgentMetadata": {
+                "brands": [{"brand": "Chromium", "version": "126"}],
+                "fullVersionList": [{"brand": "Chromium", "version": "126.0.0.0"}],
+                "platform": "Android", "platformVersion": "14",
+                "architecture": "", "model": "SM-F956B", "mobile": True,
+                "bitness": "", "wow64": False}})
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": True, "maxTouchPoints": 5})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 344, "height": 882, "screenWidth": 344, "screenHeight": 882,
+            "deviceScaleFactor": 2.625, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        time.sleep(1.0)
+        tfold_c = c.dbg()
+        check("Z Fold 6 cover screen uses 6.3in diagonal",
+              tfold_c["knownDiag"] == 6.3, str(tfold_c["knownDiag"]))
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 690, "height": 829, "screenWidth": 690, "screenHeight": 829,
+            "deviceScaleFactor": 2.625, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        time.sleep(1.0)
+        tfold_i = c.dbg()
+        check("Z Fold 6 inner screen uses 7.6in diagonal",
+              tfold_i["knownDiag"] == 7.6, str(tfold_i["knownDiag"]))
+        c.cmd("Emulation.clearDeviceMetricsOverride")
+        c.cmd("Emulation.setTouchEmulationEnabled",
+              {"enabled": False, "maxTouchPoints": 1})
+        c.cmd("Emulation.setUserAgentOverride", {"userAgent": ""})
+        # Valid 505 devPpi phone calibration survives load at dpr=1 (schema stamped),
+        # while impossible 2000 devPpi is still discarded by the sanity guard
+        c.js("localStorage.clear(); localStorage.setItem('ruler.schema','2');"
+             "localStorage.setItem('ruler.devppi.v2','505')")
+        c.nav(url)
+        thi = c.dbg()
+        check("valid 505 devPpi calibration survives dpr=1 load",
+              thi["calibrated"] and approx(thi["devPpi"], 505, 0.5),
+              json.dumps({"cal": thi["calibrated"], "devPpi": thi["devPpi"]}))
+        c.js("localStorage.setItem('ruler.schema','2');"
+             "localStorage.setItem('ruler.devppi.v2','2000')")
+        c.nav(url)
+        tbad = c.dbg()
+        check("impossible 2000 devPpi calibration discarded even with current schema",
+              not tbad["calibrated"] and approx(tbad["devPpi"], tbad["defaultPpi"], 0.5),
+              json.dumps({"cal": tbad["calibrated"], "devPpi": tbad["devPpi"]}))
+        c.js("localStorage.clear()")
+        c.nav(url)
+
         print("T7 fresh load at any zoom gives the same physical ruler")
         for dsf, w, h in [(5, 320, 180), (2, 800, 450), (0.5, 3200, 1800)]:
             c.js("localStorage.clear()")
