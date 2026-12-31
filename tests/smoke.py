@@ -496,6 +496,19 @@ def run(url):
         tfold_i = c.dbg()
         check("Z Fold 6 inner screen uses 7.6in diagonal",
               tfold_i["knownDiag"] == 7.6, str(tfold_i["knownDiag"]))
+        # Android UA-string fallback (Samsung Internet / WebView without UA-CH model)
+        c.cmd("Emulation.setUserAgentOverride", {
+            "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro Build/AD1A)"
+                         " AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Mobile Safari/537.36"})
+        c.cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 412, "height": 915, "screenWidth": 412, "screenHeight": 915,
+            "deviceScaleFactor": 3, "mobile": True})
+        c.js("localStorage.clear()")
+        c.nav(url)
+        time.sleep(1.0)
+        tpix = c.dbg()
+        check("Android UA fallback matches Pixel 9 Pro (6.24in) without UA-CH",
+              tpix["knownDiag"] == 6.24, str(tpix["knownDiag"]))
         c.cmd("Emulation.clearDeviceMetricsOverride")
         c.cmd("Emulation.setTouchEmulationEnabled",
               {"enabled": False, "maxTouchPoints": 1})

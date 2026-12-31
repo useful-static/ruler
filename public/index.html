@@ -466,6 +466,7 @@
         ["1032x1376", 2, 13.0,  "iPad Pro 13″ M4",  true],
       ],
       mac: [
+        ["800x1280",  2, 13.3, "MacBook 13.3″",     true],
         ["956x1470",  2, 13.6, "MacBook Air 13.6″", true],
         ["832x1280",  2, 13.6, "MacBook Air 13.6″", true],
         ["982x1512",  2, 14.2, "MacBook Pro 14.2″", true],
@@ -474,6 +475,7 @@
         ["932x1440",  2, 15.3, "MacBook Air 15.3″", true],
         ["1260x2240", 2, 23.5, "iMac 24″",          true],
         ["1120x1792", 2, 16.0, "MacBook Pro 16″",   true],
+        ["1692x3008", 2, 31.6, "Pro Display XDR",   true],
       ],
     };
 
@@ -497,7 +499,9 @@
       if (desktop) {
         if (isMacDesktop() && s >= 1.85 && s <= 2.15) return 112; // unmatched macOS 2× Retina (~218–227 ppi)
         const key = screenGeomKey();
-        if (s < 1.15 && (key === "1440x2560" || key === "1440x3440")) return 109; // 27″ QHD / 34″ UWQHD
+        if (s < 1.15 && (key === "1440x2560" || key === "1440x3440" || key === "1440x5120")) return 109; // 27″ QHD / 34″ UWQHD / 49″ DQHD
+        if (Math.abs(s - 1.25) < 0.08 && key === "864x1536") return 119; // 14–15.6″ 1080p laptop @ 125% (~149 ppi)
+        if (Math.abs(s - 2) < 0.15 && (key === "912x1368" || key === "960x1440")) return 134; // Surface Pro 12.3″/13″ (267 ppi)
         return 96;                                             // standard desktop / laptop
       }
       const minSide = Math.min(screen.width || 9999, screen.height || 9999);
@@ -565,15 +569,25 @@
       [/^(?:CPH258[13]|PJD110)$/, 6.82],  // OnePlus 12
       [/^(?:CPH2449|CPH2451|PHB110)$/, 6.7], // OnePlus 11
     ];
+    function matchDeviceModel(model) {
+      if (!model) return null;
+      for (const [re, diag, coverDiag] of DEVICE_DIAGONALS)
+        if (re.test(model)) return { model, diag, coverDiag: coverDiag || null };
+      return null;
+    }
     async function deviceDiagonal() {
       try {
         const ua = navigator.userAgentData;
-        if (!ua || !ua.getHighEntropyValues) return null;
-        const { model } = await ua.getHighEntropyValues(["model"]);
-        for (const [re, diag, coverDiag] of DEVICE_DIAGONALS)
-          if (model && re.test(model)) return { model, diag, coverDiag: coverDiag || null };
+        if (ua && ua.getHighEntropyValues) {
+          const { model } = await ua.getHighEntropyValues(["model"]);
+          const hit = matchDeviceModel(model);
+          if (hit) return hit;
+        }
       } catch (e) { /* hint unavailable */ }
-      return null;
+      // Fallback for Samsung Internet / WebViews / non-reduced Android UAs
+      // where navigator.userAgentData is absent or empty.
+      const m = /Android [^;)]+;\s*([^;)]+?)(?:\s+Build\/|[;)])/.exec(navigator.userAgent || "");
+      return m ? matchDeviceModel(m[1].trim()) : null;
     }
     const LS_ORIENT = "ruler.orient.v1";
     // ruler.theme.v1 (auto | light | dark) is theme.js's key: <script data-key>
