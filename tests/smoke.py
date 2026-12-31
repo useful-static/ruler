@@ -747,6 +747,35 @@ def run(url):
               approx(geo["rulerMid"], geo["vw"] * 0.5, geo["vw"] * 0.02), json.dumps(geo))
         check("info sits to the RIGHT of the ruler",
               geo["infoLeft"] >= geo["rulerRight"], json.dumps(geo))
+        check("vertical mode hides .lede behind the ruler",
+              c.js("getComputedStyle(document.querySelector('.lede')).display") == "none")
+
+        print("T9 keyboard & panel UX (Enter, Escape, mutual exclusion, aria-expanded)")
+        c.js("localStorage.clear()")
+        c.nav(url)
+        c.js("document.getElementById('toggleCal').click()")
+        check("toggleCal sets aria-expanded=true",
+              c.js("document.getElementById('toggleCal').getAttribute('aria-expanded')") == "true")
+        c.js("(() => { const i = document.getElementById('diagIn');"
+             " i.value = '27'; i.dispatchEvent(new KeyboardEvent('keydown',"
+             "   {key:'Enter', bubbles:true})); })()")
+        t9d = c.dbg()
+        exp27 = math.hypot(t9d["calRes"]["w"], t9d["calRes"]["h"]) / 27
+        check("Enter in diagIn calibrates and saves",
+              t9d["calibrated"] and approx(t9d["devPpi"], exp27, 1),
+              f'{t9d["devPpi"]} vs {exp27:.1f}')
+        c.js("document.getElementById('helpbtn').click()")
+        check("opening Help closes Calibrate panel",
+              c.js("document.getElementById('calPanel').hidden") is True
+              and c.js("document.getElementById('helpPanel').hidden") is False)
+        c.js("document.getElementById('toggleCal').click()")
+        check("opening Calibrate closes Help panel",
+              c.js("document.getElementById('helpPanel').hidden") is True
+              and c.js("document.getElementById('calPanel').hidden") is False)
+        c.js("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))")
+        check("Escape closes Calibrate panel and resets aria-expanded",
+              c.js("document.getElementById('calPanel').hidden") is True
+              and c.js("document.getElementById('toggleCal').getAttribute('aria-expanded')") == "false")
         c.js("localStorage.clear()")
     finally:
         proc.terminate()

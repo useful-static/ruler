@@ -104,6 +104,9 @@
     @keyframes acc-pulse {
       50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .accuracy.warn { animation: none; }
+    }
 
     /* ---- stage: vertically centers the ruler on the screen ---- */
     .stage {
@@ -173,6 +176,7 @@
        (--drawer is its live width, set by syncCalUI) */
     body.vmode.calopen .info { right: calc(var(--drawer, 380px) + 16px); }
     body.vmode .info > div { white-space: normal; }
+    body.vmode .lede { display: none; }
     body.vmode .panel {
       position: fixed; top: 0; right: 0; bottom: 0; margin: 0; z-index: 4;
       width: min(380px, 94vw); max-width: none; overflow-y: auto;
@@ -286,7 +290,7 @@
       <h1 class="sr-only">Ruler — on-screen ruler in cm &amp; inches</h1>
       <button id="toggleOrient" aria-label="Vertical"><span class="ico" aria-hidden="true">⇅</span><span class="lbl">Vertical</span></button>
       <!-- one button: opens calibration AND shows the accuracy state -->
-      <button class="accuracy" id="toggleCal">Calibrate</button>
+      <button class="accuracy" id="toggleCal" aria-expanded="false" aria-controls="calPanel">Calibrate</button>
     </div>
     <!-- the family's global group: theme · ? · full screen (theme.js) -->
     <div id="hdend" data-us-globals>
@@ -297,7 +301,7 @@
 
   <main class="stage">
     <div class="ruler-wrap" id="rulerWrap" title="Click the ruler to rotate">
-      <canvas id="ruler"></canvas>
+      <canvas id="ruler" role="img" aria-label="On-screen ruler in centimeters and inches"></canvas>
     </div>
     <p class="lede">An on-screen ruler in centimeters and inches. Calibrate once against a credit card and the marks are true size on this display. Nothing is uploaded.</p>
     <section class="info" aria-label="Detected display">
@@ -325,8 +329,8 @@
            unit to centimetres if the number you have is in centimetres.</p>
         <div class="controls crosscheck">
           <span class="val">Display size:</span>
-          <input id="diagIn" class="editin" size="5" inputmode="decimal" title="The display's diagonal. Inches unless you switch the unit to centimetres.">
-          <select id="diagUnit" class="editin" title="Unit of the diagonal. Inches is the default. Centimetres is the other choice."><option value="in" selected>in</option><option value="cm">cm</option></select>
+          <input id="diagIn" class="editin" size="5" inputmode="decimal" aria-label="Display diagonal size" title="The display's diagonal. Inches unless you switch the unit to centimetres.">
+          <select id="diagUnit" class="editin" aria-label="Display diagonal unit" title="Unit of the diagonal. Inches is the default. Centimetres is the other choice."><option value="in" selected>in</option><option value="cm">cm</option></select>
           <span class="val">diagonal</span>
           <button class="primary" id="diagApply">Set</button>
         </div>
@@ -339,7 +343,7 @@
           <div class="credit-card" id="cardVis"><span>85.6 × 53.98 mm</span></div>
         </div>
         <div class="controls">
-          <input type="range" id="calSlider" min="100" max="4000" step="1">
+          <input type="range" id="calSlider" min="100" max="4000" step="1" aria-label="Card width calibration slider">
           <span class="val" id="calVal"></span>
         </div>
         <div class="row">
@@ -355,9 +359,9 @@
         <p>Type the on-screen mark and what a real ruler says that same mark measures. Correct rescales the marks to match and saves the calibration.</p>
         <div class="controls crosscheck">
           <span class="val">The site's</span>
-          <input id="ckSite" class="editin" size="3" value="10" inputmode="decimal">
+          <input id="ckSite" class="editin" size="3" value="10" inputmode="decimal" aria-label="On-screen mark in centimeters">
           <span class="val">cm mark measures</span>
-          <input id="ckReal" class="editin" size="4" inputmode="decimal" placeholder="10.2">
+          <input id="ckReal" class="editin" size="4" inputmode="decimal" placeholder="10.2" aria-label="Real ruler measurement in centimeters">
           <span class="val">cm on a real ruler</span>
           <button id="ckApply" title="Rescale the marks so this on-screen mark matches the real ruler, and save that calibration.">Correct</button>
         </div>
@@ -739,37 +743,44 @@
     //   • WebGL/WebGPU expose GPU vendor/renderer, NOT display geometry — no help
     //   • CSS in/cm/mm are anchored to 96px = 1in, NOT physical — no help
     //   So physical accuracy REQUIRES the card calibration; the rest is best-effort.
+    let lastResHtml = "", lastZoomHtml = "", lastSizeHtml = "", lastBadgeKey = "";
     function updateInfo() {
       if (editingNow) return;                    // don't rebuild under an open editor
       const dpr = window.devicePixelRatio || 1;
       const sw = screen.width, sh = screen.height;
       const vv = window.visualViewport ? window.visualViewport.scale : 1;
 
-      infoRes.innerHTML = `${sw} × ${sh} <span class="hint">logical</span> · `
+      const resHtml = `${sw} × ${sh} <span class="hint">logical</span> · `
         + `<span class="hot" title="Click to set your native resolution">${calRes.w} × ${calRes.h}</span>`
         + ` <span class="hint">native</span>`
         + ` · <span class="act" title="Redetect the native resolution from this screen (at 100% zoom)">↺ redetect</span>`;
+      if (resHtml !== lastResHtml) { infoRes.innerHTML = resHtml; lastResHtml = resHtml; }
 
       const zf = zoomFactorEst();
-      infoZoom.innerHTML = `${dpr.toFixed(2)}× dpr`
+      const zoomHtml = `${dpr.toFixed(2)}× dpr`
         + (vv !== 1 ? ` · pinch ${Math.round(vv * 100)}%` : ``)
         + (zf ? ` <span class="hint">≈ ${Math.round(zf * 100)}% zoom × ${Math.max(1, dpr / zf).toFixed(2)}× display-scale</span>`
               : ` <span class="hint">(browser-zoom × display-scale — not separable)</span>`);
+      if (zoomHtml !== lastZoomHtml) { infoZoom.innerHTML = zoomHtml; lastZoomHtml = zoomHtml; }
 
       const calibrated = localStorage.getItem(LS_KEY) != null;
       const wIn = calRes.w / devPpi, hIn = calRes.h / devPpi;   // physical, zoom-invariant
       const diag = Math.hypot(wIn, hIn);
-      infoSize.innerHTML = `<span class="hot" title="Click to set your screen's diagonal size (inches)">`
+      const sizeHtml = `<span class="hot" title="Click to set your screen's diagonal size (inches)">`
         + `≈ ${(wIn * 2.54).toFixed(1)} × ${(hIn * 2.54).toFixed(1)} cm · ${diag.toFixed(1)}″</span>`
         + (calibrated ? ` <span class="hint">calibrated · click to set</span>`
            : knownDiag ? ` <span class="hint">${knownModel} matched (${knownDiag}″ panel) · click to set</span>`
                        : ` <span class="hint">auto-estimate · click to set or calibrate</span>`)
         + ` · <span class="act" title="Discard the calibration and go back to the device-class auto-estimate">↺ reset</span>`;
+      if (sizeHtml !== lastSizeHtml) { infoSize.innerHTML = sizeHtml; lastSizeHtml = sizeHtml; }
 
       // The Calibrate button doubles as the accuracy indicator: green once
       // calibrated, loud red while the scale is an unverified estimate.
       const acc = toggle;
       const narrow = document.body.classList.contains("vmode");
+      const badgeKey = calibrated ? "ok" : knownDiag ? `m:${knownModel}:${knownDiag}` : `w:${narrow ? 1 : 0}`;
+      if (badgeKey === lastBadgeKey) return;
+      lastBadgeKey = badgeKey;
       // the symbol and the words apart: a phone's bar shows the symbol alone
       // (CSS), the words stay the button's name
       const badge = (sym, words) => {
@@ -807,25 +818,39 @@
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     }
-    function drawWoodGrain(along, depth, horizontal, k, cssW, cssH) {
+    let grainCanvas = null, grainKey = "";
+    function drawWoodGrain(along, depth, horizontal, k, cssW, cssH, dpr) {
+      const key = `${canvas.width}x${canvas.height}x${horizontal ? 1 : 0}x${k.toFixed(2)}`;
+      if (grainCanvas && grainKey === key) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(grainCanvas, 0, 0);
+        ctx.restore();
+        return;
+      }
+      if (!grainCanvas) grainCanvas = document.createElement("canvas");
+      grainCanvas.width = canvas.width;
+      grainCanvas.height = canvas.height;
+      grainKey = key;
+      const gctx = grainCanvas.getContext("2d");
+      gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const rnd = mulberry32(0x52554C52);        // fixed seed: stable grain
-      ctx.save();
       // broad growth-ring bands first: wide, soft, slow waves
       for (let i = 0; i < 5; i++) {
         const c = (i + 0.5) / 5 * depth + (rnd() - 0.5) * 10 * k;
         const amp = (2 + rnd() * 4) * k;
         const wl = along * (0.6 + rnd() * 0.5);
         const phase = rnd() * Math.PI * 2;
-        ctx.strokeStyle = "rgba(150,120,60,0.06)";
-        ctx.lineWidth = (8 + rnd() * 10) * k;
-        ctx.beginPath();
+        gctx.strokeStyle = "rgba(150,120,60,0.06)";
+        gctx.lineWidth = (8 + rnd() * 10) * k;
+        gctx.beginPath();
         const STEP = Math.max(12 * k, along / 64);
         for (let m = 0; m <= along; m += STEP) {
           const cc = c + Math.sin(phase + (m / wl) * Math.PI * 2) * amp;
           const [x, y] = horizontal ? [m, cc] : [cc, m];
-          if (m === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          if (m === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
         }
-        ctx.stroke();
+        gctx.stroke();
       }
       // grain lines
       const lines = Math.max(14, Math.round(depth / 7));
@@ -835,27 +860,30 @@
         const wl = along * (0.35 + rnd() * 0.55);
         const phase = rnd() * Math.PI * 2;
         const strong = rnd() < 0.18;             // occasional darker streak
-        ctx.strokeStyle = strong ? "rgba(116,86,36,0.16)" : "rgba(134,106,52,0.10)";
-        ctx.lineWidth = (strong ? 1.5 : 0.9) * k;
-        ctx.beginPath();
+        gctx.strokeStyle = strong ? "rgba(116,86,36,0.16)" : "rgba(134,106,52,0.10)";
+        gctx.lineWidth = (strong ? 1.5 : 0.9) * k;
+        gctx.beginPath();
         const STEP = Math.max(12 * k, along / 64);
         for (let m = 0; m <= along; m += STEP) {
           const cc = c + Math.sin(phase + (m / wl) * Math.PI * 2) * amp;
           const [x, y] = horizontal ? [m, cc] : [cc, m];
-          if (m === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          if (m === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
         }
-        ctx.stroke();
+        gctx.stroke();
       }
       // soft sheen across the depth: lighter toward the near edge, a hint of
       // shading toward the far edge — reads as a gently curved surface
-      const g = horizontal ? ctx.createLinearGradient(0, 0, 0, cssH)
-                           : ctx.createLinearGradient(0, 0, cssW, 0);
+      const g = horizontal ? gctx.createLinearGradient(0, 0, 0, cssH)
+                           : gctx.createLinearGradient(0, 0, cssW, 0);
       g.addColorStop(0.00, "rgba(255,255,255,0.20)");
       g.addColorStop(0.30, "rgba(255,255,255,0.00)");
       g.addColorStop(0.85, "rgba(96,72,32,0.00)");
       g.addColorStop(1.00, "rgba(96,72,32,0.10)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, cssW, cssH);
+      gctx.fillStyle = g;
+      gctx.fillRect(0, 0, cssW, cssH);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(grainCanvas, 0, 0);
       ctx.restore();
     }
 
@@ -903,7 +931,7 @@
       const depth = horizontal ? cssH : cssW;   // ruler thickness
       const pos = horizontal ? (m, c) => [m, c] : (m, c) => [c, m];
 
-      drawWoodGrain(along, depth, horizontal, k, cssW, cssH);
+      drawWoodGrain(along, depth, horizontal, k, cssW, cssH, dpr);
 
       const css = getComputedStyle(document.documentElement);
       const ink = css.getPropertyValue("--ruler-ink").trim() || "#23262e";
@@ -919,18 +947,16 @@
         ctx.restore();
       };
 
-      // a tick at main-position m, spanning the cross axis from c0..c1.
-      // Snap position AND width to whole device px so the marks stay crisp,
-      // thin lines (~1 device px at k·dpr ≈ 1) at any zoom.
+      // Batch all ticks (mm + 1/16") into a single path + single stroke() call.
+      // Snap position AND width to whole device px so marks stay crisp (~1 dev px).
       const wDev = Math.max(1, Math.round(k * dpr));    // tick width in device px
-      const tick = (m, c0, c1, color) => {
-        ctx.strokeStyle = color; ctx.lineWidth = wDev / dpr;
+      const snap = (v) => (Math.round(v * dpr) + (wDev % 2 ? 0.5 : 0)) / dpr;
+      const addTick = (m, c0, c1) => {
         let [x0, y0] = pos(m, c0);
         let [x1, y1] = pos(m, c1);
-        const snap = (v) => (Math.round(v * dpr) + (wDev % 2 ? 0.5 : 0)) / dpr;
         if (horizontal) { x0 = snap(x0); x1 = x0; }
         else            { y0 = snap(y0); y1 = y0; }
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
       };
 
       // ---- centimetres — ticks from the near edge (top / left) ----
@@ -944,14 +970,17 @@
       const cmMax = Math.floor(span / (10 * pxPerMm));
       const cmNeed = ctx.measureText(String(Math.max(cmMax, 0))).width + 10 * k * dpr;
       const cmStep = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => 10 * pxPerMm * dpr * s >= cmNeed) || 1000;
+      ctx.beginPath();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = wDev / dpr;
       ctx.textBaseline = "middle";
+      ctx.fillStyle = accent;
+      ctx.textAlign = "left";
       for (let mm = 0; mm * pxPerMm <= span + 0.5; mm++) {
         const m = end + mm * pxPerMm;
         const len = (mm % 10 === 0 ? 34 : mm % 5 === 0 ? 22 : 12) * k;
-        tick(m, 0, len, ink);
+        addTick(m, 0, len);
         if (mm % 10 === 0 && (mm / 10) % cmStep === 0 && m + 2 < along - end) {
-          ctx.fillStyle = accent;
-          ctx.textAlign = "left";
           const [lx, ly] = horizontal ? [m + 3 * k, len + 8 * k] : [len + 6 * k, m];
           label(String(mm / 10), lx, ly);
         }
@@ -964,15 +993,17 @@
       const inNeed = ctx.measureText(String(Math.max(inMax, 0))).width + 10 * k * dpr;
       const inStep = [1, 2, 3, 6, 12, 24, 48, 96].find(s => ppi * dpr * s >= inNeed) || 192;
       ctx.fillStyle = ink;
+      ctx.textAlign = horizontal ? "left" : "right";
       for (let s = 0; s * pxPer16 <= span + 0.5; s++) {
         const m = end + s * pxPer16;
         const len = (s % 16 === 0 ? 34 : s % 8 === 0 ? 24 : s % 4 === 0 ? 18 : s % 2 === 0 ? 12 : 7) * k;
-        tick(m, depth - len, depth, ink);
+        addTick(m, depth - len, depth);
         if (s % 16 === 0 && (s / 16) % inStep === 0 && m + 2 < along - end) {
-          if (horizontal) { ctx.textAlign = "left";  label(String(s / 16), m + 3 * k, depth - len - 8 * k); }
-          else            { ctx.textAlign = "right"; label(String(s / 16), depth - len - 6 * k, m); }
+          if (horizontal) label(String(s / 16), m + 3 * k, depth - len - 8 * k);
+          else            label(String(s / 16), depth - len - 6 * k, m);
         }
       }
+      ctx.stroke();
 
       // ---- unit labels ----
       ctx.fillStyle = ink;
@@ -1020,12 +1051,17 @@
     const helpBtn = document.getElementById("helpbtn");
     const helpPanel = document.getElementById("helpPanel");
     function setHelp(open) {
+      if (open && !panel.hidden) openPanel(false);
       helpPanel.hidden = !open;
       helpBtn.setAttribute("aria-expanded", String(open));
       if (open) helpPanel.scrollIntoView({ block: "nearest" });
     }
     helpBtn.addEventListener("click", () => setHelp(helpPanel.hidden));
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !helpPanel.hidden) { setHelp(false); helpBtn.focus(); } });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || editingNow) return;
+      if (!helpPanel.hidden) { setHelp(false); helpBtn.focus(); }
+      else if (!panel.hidden) { openPanel(false); toggle.focus(); }
+    });
 
     // ---- calibration UI ----
     // The slider and readout work in DEVICE px (zoom-invariant, like devPpi);
@@ -1194,7 +1230,7 @@
       diagIn.value = (diagUnit.value === "cm" ? physDiagIn() * 2.54 : physDiagIn()).toFixed(1);
     }
     diagUnit.addEventListener("change", syncDiagInput);
-    document.getElementById("diagApply").addEventListener("click", () => {
+    const applyDiag = () => {
       let d = parseFloat(diagIn.value);
       if (diagUnit.value === "cm") d /= 2.54;
       if (d > 0.3 && d < 400) {
@@ -1202,21 +1238,31 @@
         localStorage.setItem(LS_KEY, String(devPpi));
         refreshPpi(); syncCalUI(); draw();
       }
-    });
+    };
+    document.getElementById("diagApply").addEventListener("click", applyDiag);
+    diagIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyDiag(); } });
     // Real-ruler cross-check: if the site's M cm mark measures R real cm, the
     // true density is devPpi × M/R — apply and save as a calibration.
-    document.getElementById("ckApply").addEventListener("click", () => {
-      const m = parseFloat(document.getElementById("ckSite").value);
-      const r = parseFloat(document.getElementById("ckReal").value);
+    const ckSite = document.getElementById("ckSite");
+    const ckReal = document.getElementById("ckReal");
+    const applyCrossCheck = () => {
+      const m = parseFloat(ckSite.value);
+      const r = parseFloat(ckReal.value);
       if (m > 0 && r > 0 && m / r > 0.5 && m / r < 2) {
         devPpi = clampDevPpi(devPpi * m / r);
         localStorage.setItem(LS_KEY, String(devPpi));
         refreshPpi(); syncCalUI(); draw();
-        document.getElementById("ckReal").value = "";
+        ckReal.value = "";
       }
-    });
+    };
+    document.getElementById("ckApply").addEventListener("click", applyCrossCheck);
+    [ckSite, ckReal].forEach((el) => el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); applyCrossCheck(); }
+    }));
     function openPanel(show) {
+      if (show && !helpPanel.hidden) setHelp(false);
       panel.hidden = !show;
+      toggle.setAttribute("aria-expanded", String(show));
       document.body.classList.toggle("calopen", show);   // vertical: info clears the drawer
       if (show) {
         syncCalUI(); syncDiagInput();
